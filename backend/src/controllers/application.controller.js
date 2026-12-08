@@ -9,6 +9,11 @@ const {
 const { createCvLink, deleteCvIfUnused } = require('../utils/cvFiles');
 const { scoreJobsForUser } = require('../utils/matching');
 const {
+  notifyStatusChange,
+  notifyNewApplication,
+  notifyWithdrawn,
+} = require('../utils/notify');
+const {
   canRecruiterMove,
   canCandidateWithdraw,
   RECRUITER_TRANSITIONS,
@@ -109,6 +114,13 @@ exports.applyToJob = async (req, res) => {
     // AI match score saved with the application (the recruiter sorts by it).
     // If the ai-service is down, the application is still sent.
     await saveMatchScore(application, job);
+
+    // Tell the recruiter (after the score, so the notification shows it)
+    await notifyNewApplication({
+      application,
+      job,
+      candidateName: req.user.fullName,
+    });
 
     await application.populate('job');
 
@@ -239,6 +251,14 @@ exports.withdraw = async (req, res) => {
     );
     await application.populate('job');
 
+    if (application.job) {
+      await notifyWithdrawn({
+        application,
+        job: application.job,
+        candidateName: req.user.fullName,
+      });
+    }
+
     res.json({
       message: 'Candidature retirée',
       application: formatApplication(application),
@@ -329,13 +349,20 @@ exports.updateStatus = async (req, res) => {
       });
     }
 
+    const cleanNote = (note || '').toString().trim();
     application.status = status;
     application.history.push({
       status,
       changedBy: req.user._id,
-      note: (note || '').toString().trim(),
+      note: cleanNote,
     });
     await application.save();
+
+    // Tell the candidate about the new status
+    const job = await Job.findById(application.job);
+    if (job) {
+      await notifyStatusChange({ application, job, status, note: cleanNote });
+    }
 
     await application.populate('candidate', 'fullName email');
 
