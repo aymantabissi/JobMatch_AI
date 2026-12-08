@@ -1,7 +1,8 @@
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'core/theme.dart';
 import 'router/router.dart';
 
 void main() {
@@ -24,12 +25,7 @@ class MyApp extends ConsumerWidget {
 
       debugShowCheckedModeBanner: false,
 
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: Colors.teal,
-        ),
-        useMaterial3: true,
-      ),
+      theme: AppTheme.light,
 
       routerConfig: router,
     );

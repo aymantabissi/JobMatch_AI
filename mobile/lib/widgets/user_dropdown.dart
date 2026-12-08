@@ -1,7 +1,10 @@
-
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
+import '../core/responsive.dart';
+import '../core/theme.dart';
+import '../core/toast.dart';
 import '../providers/auth_provider.dart';
 
 class UserDropdown extends ConsumerWidget {
@@ -11,52 +14,47 @@ class UserDropdown extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(authProvider).user;
 
-    final name = user?.fullName ?? 'User';
+    final name = user?.fullName.isNotEmpty == true ? user!.fullName : 'User';
     final email = user?.email ?? '';
-    final role = user?.role ?? 'Candidate';
+    final role = user?.role ?? 'candidate';
+    final initial = name[0].toUpperCase();
 
     return PopupMenuButton<String>(
       tooltip: 'Account menu',
-      offset: const Offset(0, 55),
-      elevation: 8,
-      color: Colors.white,
+      offset: const Offset(0, 52),
+      elevation: 6,
+      color: AppColors.surface,
+      surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12),
+        side: const BorderSide(color: AppColors.divider),
       ),
       onSelected: (value) async {
-        if (value == 'logout') {
-          await ref.read(authProvider.notifier).logout();
-        }
+        final messenger = ScaffoldMessenger.of(context);
 
-        if (value == 'profile') {
-          // Navigate to profile page
-        }
-
-        if (value == 'settings') {
-          // Navigate to settings page
+        switch (value) {
+          case 'logout':
+            await ref.read(authProvider.notifier).logout();
+            showToast(messenger, 'Logged out', type: ToastType.info);
+          case 'profile':
+            if (role == 'candidate') {
+              context.go('/candidate/profile');
+            } else {
+              showToast(messenger, 'Profile: coming soon');
+            }
+          case 'settings':
+            showToast(messenger, 'Settings: coming soon');
         }
       },
-
       itemBuilder: (context) => [
         PopupMenuItem<String>(
           enabled: false,
           padding: const EdgeInsets.all(16),
           child: SizedBox(
-            width: 230,
+            width: 240,
             child: Row(
               children: [
-                CircleAvatar(
-                  radius: 24,
-                  backgroundColor: const Color(0xFFE0F2FE),
-                  child: Text(
-                    name.isNotEmpty ? name[0].toUpperCase() : 'U',
-                    style: const TextStyle(
-                      color: Color(0xFF0284C7),
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
+                _Avatar(initial: initial, radius: 22),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -67,28 +65,39 @@ class UserDropdown extends ConsumerWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          color: Color(0xFF0F172A),
-                          fontWeight: FontWeight.bold,
+                          color: AppColors.ink,
+                          fontWeight: FontWeight.w700,
                           fontSize: 14,
                         ),
                       ),
-                      const SizedBox(height: 3),
+                      const SizedBox(height: 2),
                       Text(
                         email,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          color: Color(0xFF64748B),
-                          fontSize: 11,
+                          color: AppColors.muted,
+                          fontSize: 12,
                         ),
                       ),
-                      const SizedBox(height: 5),
-                      Text(
-                        role.toUpperCase(),
-                        style: const TextStyle(
-                          color: Color(0xFF0284C7),
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
+                      const SizedBox(height: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.primarySoft,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text(
+                          role.toUpperCase(),
+                          style: const TextStyle(
+                            color: AppColors.primary,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.5,
+                          ),
                         ),
                       ),
                     ],
@@ -98,72 +107,92 @@ class UserDropdown extends ConsumerWidget {
             ),
           ),
         ),
-
         const PopupMenuDivider(height: 1),
-
         const PopupMenuItem(
           value: 'profile',
-          child: Row(
-            children: [
-              Icon(Icons.person_outline, size: 20),
-              SizedBox(width: 12),
-              Text('My Profile'),
-            ],
-          ),
+          child: _MenuRow(Icons.person_outline, 'My profile'),
         ),
-
         const PopupMenuItem(
           value: 'settings',
-          child: Row(
-            children: [
-              Icon(Icons.settings_outlined, size: 20),
-              SizedBox(width: 12),
-              Text('Account Settings'),
-            ],
-          ),
+          child: _MenuRow(Icons.settings_outlined, 'Account settings'),
         ),
-
         const PopupMenuDivider(),
-
         const PopupMenuItem(
           value: 'logout',
-          child: Row(
-            children: [
-              Icon(Icons.logout, color: Colors.red, size: 20),
-              SizedBox(width: 12),
-              Text(
-                'Logout',
-                style: TextStyle(
-                  color: Colors.red,
-                  fontWeight: FontWeight.w600,
+          child: _MenuRow(Icons.logout, 'Sign out', color: AppColors.danger),
+        ),
+      ],
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _Avatar(initial: initial, radius: 17),
+            if (context.isDesktop) ...[
+              const SizedBox(width: 8),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 140),
+                child: Text(
+                  name,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.ink,
+                  ),
                 ),
               ),
             ],
-          ),
+            const SizedBox(width: 2),
+            const Icon(
+              Icons.keyboard_arrow_down_rounded,
+              color: AppColors.muted,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Avatar extends StatelessWidget {
+  final String initial;
+  final double radius;
+  const _Avatar({required this.initial, required this.radius});
+
+  @override
+  Widget build(BuildContext context) {
+    return CircleAvatar(
+      radius: radius,
+      backgroundColor: AppColors.primary,
+      child: Text(
+        initial,
+        style: TextStyle(
+          color: Colors.white,
+          fontWeight: FontWeight.w700,
+          fontSize: radius * 0.85,
+        ),
+      ),
+    );
+  }
+}
+
+class _MenuRow extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color color;
+  const _MenuRow(this.icon, this.label, {this.color = AppColors.ink});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(icon, size: 20, color: color),
+        const SizedBox(width: 12),
+        Text(
+          label,
+          style: TextStyle(color: color, fontWeight: FontWeight.w600),
         ),
       ],
-
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          CircleAvatar(
-            radius: 19,
-            backgroundColor: const Color(0xFFE0F2FE),
-            child: Text(
-              name.isNotEmpty ? name[0].toUpperCase() : 'U',
-              style: const TextStyle(
-                color: Color(0xFF0284C7),
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          const Icon(
-            Icons.keyboard_arrow_down_rounded,
-            color: Color(0xFF64748B),
-          ),
-        ],
-      ),
     );
   }
 }

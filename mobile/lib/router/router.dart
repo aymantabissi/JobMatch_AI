@@ -1,16 +1,25 @@
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../core/theme.dart';
 import '../providers/auth_provider.dart';
+import '../widgets/app_logo.dart';
+import '../features/onboarding/landing_page.dart';
 import '../features/auth/login_screen.dart';
 import '../features/auth/register_screen.dart';
 import '../features/candidate/candidate_home_page.dart';
+import '../features/candidate/my_applications_page.dart';
+import '../features/candidate/profile_page.dart';
+import '../features/candidate/saved_jobs_page.dart';
+import '../features/recruiter/job_applicants_page.dart';
+import '../features/recruiter/post_job_page.dart';
 import '../features/recruiter/recruiter_home_page.dart';
 
 final publicRoutes = [
   '/onboarding',
+  '/jobs', // browse jobs without an account
   '/login',
   '/register',
 ];
@@ -42,22 +51,37 @@ final routerProvider = Provider<GoRouter>((ref) {
     routes: [
       GoRoute(
         path: '/splash',
-        builder: (context, state) =>
-            const Scaffold(
-              body: Center(
-                child: CircularProgressIndicator(),
-              ),
+        builder: (context, state) => const Scaffold(
+          backgroundColor: AppColors.surface,
+          body: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AppLogo(size: 28),
+                SizedBox(height: 28),
+                SizedBox(
+                  width: 24,
+                  height: 24,
+                  child: CircularProgressIndicator(strokeWidth: 2.5),
+                ),
+              ],
             ),
+          ),
+        ),
       ),
 
       GoRoute(
         path: '/onboarding',
-        builder: (context, state) =>
-            const Scaffold(
-              body: Center(
-                child: Text('Welcome to JobMatch AI'),
-              ),
-            ),
+        builder: (context, state) => const LandingPage(),
+      ),
+
+      // Public job search: /jobs?q=flutter&l=casablanca
+      GoRoute(
+        path: '/jobs',
+        builder: (context, state) => CandidateHomePage(
+          initialWhat: state.uri.queryParameters['q'] ?? '',
+          initialWhere: state.uri.queryParameters['l'] ?? '',
+        ),
       ),
 
       GoRoute(
@@ -73,16 +97,40 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
 
       GoRoute(
-  path: '/candidate',
-  builder: (context, state) =>
-      const CandidateHomePage(),
-),
+        path: '/candidate',
+        builder: (context, state) => const CandidateHomePage(),
+        routes: [
+          GoRoute(
+            path: 'applications',
+            builder: (context, state) => const MyApplicationsPage(),
+          ),
+          GoRoute(
+            path: 'profile',
+            builder: (context, state) => const ProfilePage(),
+          ),
+          GoRoute(
+            path: 'saved',
+            builder: (context, state) => const SavedJobsPage(),
+          ),
+        ],
+      ),
 
-GoRoute(
-  path: '/recruiter',
-  builder: (context, state) =>
-      const RecruiterHomePage(),
-),
+      GoRoute(
+        path: '/recruiter',
+        builder: (context, state) => const RecruiterHomePage(),
+        routes: [
+          // "new" is declared before ":id" so it is not read as an id
+          GoRoute(
+            path: 'jobs/new',
+            builder: (context, state) => const PostJobPage(),
+          ),
+          GoRoute(
+            path: 'jobs/:id',
+            builder: (context, state) =>
+                JobApplicantsPage(jobId: state.pathParameters['id']!),
+          ),
+        ],
+      ),
 
 GoRoute(
   path: '/admin',
@@ -113,9 +161,7 @@ GoRoute(
 
       final home = homeForRole(user.role);
 
-      if (loc == '/splash' ||
-          publicRoutes.contains(loc) ||
-          loc == '/onboarding') {
+      if (loc == '/splash' || publicRoutes.contains(loc)) {
         return home;
       }
 

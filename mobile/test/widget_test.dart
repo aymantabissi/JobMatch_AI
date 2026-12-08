@@ -1,30 +1,507 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
-import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
+import 'package:mobile/data/application_repository.dart';
+import 'package:mobile/data/auth_repository.dart';
+import 'package:mobile/data/job_repository.dart';
+import 'package:mobile/data/profile_repository.dart';
+import 'package:mobile/data/saved_job_repository.dart';
+import 'package:mobile/models/candidate_profile.dart';
+import 'package:mobile/data/sample_jobs.dart';
 import 'package:mobile/main.dart';
+import 'package:mobile/models/app_user.dart';
+import 'package:mobile/models/application.dart';
+import 'package:mobile/models/job.dart';
+import 'package:mobile/models/saved_job.dart';
+import 'package:mobile/widgets/job_widgets.dart';
+
+// ---------- Fakes: no network, no secure storage ----------
+
+class _FakeAuthRepository implements AuthRepository {
+  final AppUser? user;
+  _FakeAuthRepository([this.user]);
+
+  @override
+  Future<AppUser?> restoreSession() async => user;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeJobRepository implements JobRepository {
+  /// What the backend says about matching ("ok", "incomplete-profile"…)
+  final String? matching;
+  _FakeJobRepository([this.matching]);
+
+  @override
+  Future<JobSearchResult> search({String what = '', String where = ''}) async =>
+      JobSearchResult(sampleJobs.where((j) => j.active).toList(), matching);
+
+  @override
+  Future<List<Job>> myJobs() async => sampleJobs;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// In-memory lifecycle: apply / withdraw / list.
+class _FakeApplicationRepository implements ApplicationRepository {
+  final List<Application> apps = [];
+
+  @override
+  Future<Application> apply(String jobId, {String coverLetter = ''}) async {
+    final job = sampleJobs.firstWhere((j) => j.id == jobId);
+    final app = Application(
+      id: 'a${apps.length + 1}',
+      status: ApplicationStatus.submitted,
+      jobId: jobId,
+      job: job,
+      coverLetter: coverLetter,
+      createdAt: DateTime(2026, 11, 18),
+      history: [
+        ApplicationEvent(
+          status: ApplicationStatus.submitted,
+          at: DateTime(2026, 11, 18),
+        ),
+      ],
+    );
+    apps.add(app);
+    return app;
+  }
+
+  @override
+  Future<List<Application>> mine() async => List.of(apps);
+
+  @override
+  Future<ApplicationDetail> getById(String applicationId) async =>
+      ApplicationDetail(apps.firstWhere((a) => a.id == applicationId), []);
+
+  @override
+  Future<List<Application>> forJob(String jobId) async =>
+      apps.where((a) => a.jobId == jobId).toList();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// In-memory bookmarks.
+class _FakeSavedJobRepository implements SavedJobRepository {
+  final List<SavedJob> saved = [];
+
+  @override
+  Future<List<SavedJob>> list() async => List.of(saved);
+
+  @override
+  Future<void> save(String jobId) async {
+    if (saved.any((s) => s.job.id == jobId)) return;
+    final job = sampleJobs.firstWhere((j) => j.id == jobId);
+    saved.insert(0, SavedJob(job: job, savedAt: DateTime.now()));
+  }
+
+  @override
+  Future<void> unsave(String jobId) async =>
+      saved.removeWhere((s) => s.job.id == jobId);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeProfileRepository implements ProfileRepository {
+  CandidateProfile profile = const CandidateProfile(
+    headline: 'Flutter Developer',
+    cv: CvInfo(originalName: 'Sara CV.pdf', size: 240000),
+  );
+  int saves = 0;
+
+  @override
+  Future<CandidateProfile> getMine() async => profile;
+
+  /// What the ai-service "found" in the CV
+  @override
+  Future<CandidateProfile> parseCv() async => const CandidateProfile(
+        headline: 'Full-Stack Developer',
+        location: 'Oujda, Maroc',
+        skills: ['React', 'Node.js', 'Dart'],
+        experience: [
+          Experience(title: 'Internship', company: 'Atlas', period: '2025'),
+        ],
+        education: [
+          Education(school: 'UPM', degree: 'Master', period: '2025 – 2027'),
+        ],
+      );
+
+  @override
+  Future<CandidateProfile> save(CandidateProfile p) async {
+    saves++;
+    profile = p.copyWith(cv: profile.cv);
+    return profile;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+// ---------- Helpers ----------
+
+const _candidate = AppUser(
+  id: '1',
+  fullName: 'Sara El Amrani',
+  email: 'sara@example.com',
+  role: 'candidate',
+);
+
+const _recruiter = AppUser(
+  id: '2',
+  fullName: 'Youssef Benali',
+  email: 'youssef@example.com',
+  role: 'recruiter',
+  companyName: 'Atlas Digital',
+);
+
+const _sizes = {
+  'mobile': Size(375, 812),
+  'tablet': Size(800, 1100),
+  'desktop': Size(1440, 900),
+};
+
+typedef _Fakes = ({
+  _FakeApplicationRepository applications,
+  _FakeProfileRepository profile,
+  _FakeSavedJobRepository saved,
+});
+
+Future<_Fakes> _pumpApp(
+  WidgetTester tester,
+  Size size, [
+  AppUser? user,
+  // Candidate: scores are available unless a test says otherwise
+  String? matching = 'ok',
+]) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+
+  final applications = _FakeApplicationRepository();
+  final profile = _FakeProfileRepository();
+  final saved = _FakeSavedJobRepository();
+
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        authRepositoryProvider.overrideWithValue(_FakeAuthRepository(user)),
+        jobRepositoryProvider.overrideWithValue(
+          _FakeJobRepository(user?.role == 'candidate' ? matching : null),
+        ),
+        applicationRepositoryProvider.overrideWithValue(applications),
+        profileRepositoryProvider.overrideWithValue(profile),
+        savedJobRepositoryProvider.overrideWithValue(saved),
+      ],
+      child: const MyApp(),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return (applications: applications, profile: profile, saved: saved);
+}
+
+/// The job list is lazy (only visible cards are built): scroll it until
+/// [finder] exists, then make it visible.
+Future<void> _scrollTo(WidgetTester tester, Finder finder) async {
+  final list = find
+      .descendant(of: find.byType(ListView), matching: find.byType(Scrollable))
+      .first;
+  // Back to the top first, then scroll down step by step
+  await tester.drag(list, const Offset(0, 5000));
+  await tester.pumpAndSettle();
+  // Only look inside the list (on desktop the details panel repeats texts)
+  final inList = find.descendant(of: find.byType(ListView), matching: finder);
+  await tester.scrollUntilVisible(inList, 200, scrollable: list);
+  await tester.ensureVisible(inList.first);
+  await tester.pumpAndSettle();
+}
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  for (final entry in _sizes.entries) {
+    final name = entry.key;
+    final size = entry.value;
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    testWidgets('[$name] landing -> login -> register', (tester) async {
+      await _pumpApp(tester, size);
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+      expect(find.text('Your next job starts here'), findsOneWidget);
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
-  });
+      await tester.tap(find.widgetWithText(TextButton, 'Sign in').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Welcome back'), findsOneWidget);
+
+      await tester.tap(find.text('Create an account'));
+      await tester.pumpAndSettle();
+      expect(find.text('Create your account'), findsOneWidget);
+
+      await tester.tap(find.text('Recruiter'));
+      await tester.pumpAndSettle();
+      expect(find.text('Company name'), findsOneWidget);
+    });
+
+    testWidgets('[$name] visitor browses public jobs (internal + Remotive)',
+        (tester) async {
+      await _pumpApp(tester, size); // not logged in
+
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Find jobs'));
+      await tester.pumpAndSettle();
+      expect(find.text('Browse jobs'), findsOneWidget);
+
+      // Imported job: "via Remotive" + apply on the original site
+      final external = find.text('Senior React Engineer');
+      await _scrollTo(tester, external);
+      expect(find.text('via Remotive'), findsOneWidget);
+      await tester.tap(external.first);
+      await tester.pumpAndSettle();
+      expect(find.text('Apply on Remotive'), findsOneWidget);
+      expect(
+        find.textContaining('Source: Remotive'),
+        findsOneWidget,
+      );
+      if (size.width < 1024) {
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+      }
+
+      // Internal job: applying asks the visitor to sign in
+      final internal = find.text('Flutter Developer');
+      await _scrollTo(tester, internal);
+      await tester.tap(internal.first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Apply now'));
+      await tester.pumpAndSettle();
+      expect(find.text('Welcome back'), findsOneWidget);
+    });
+
+    testWidgets('[$name] candidate: best match first + match explanation',
+        (tester) async {
+      await _pumpApp(tester, size, _candidate);
+
+      // Scores available -> sorted by "Best match" automatically
+      expect(find.text('Sort: Best match'), findsOneWidget);
+      expect(find.text('94% match'), findsWidgets);
+
+      // Desktop: the best match is already open in the side panel
+      if (size.width < 1024) {
+        final card = find.text('Flutter Developer');
+        await _scrollTo(tester, card);
+        await tester.tap(card.first);
+        await tester.pumpAndSettle();
+      }
+
+      expect(find.text('Your AI match'), findsOneWidget);
+      expect(find.text('Skills you have (4)'), findsOneWidget);
+      expect(find.text('Skills to learn (1)'), findsOneWidget);
+    });
+
+    testWidgets('[$name] candidate without skills sees the profile hint',
+        (tester) async {
+      await _pumpApp(tester, size, _candidate, 'incomplete-profile');
+
+      expect(find.text('See your AI match for every job'), findsOneWidget);
+      expect(find.text('Sort: Most recent'), findsOneWidget);
+
+      await tester.tap(find.text('Complete'));
+      await tester.pumpAndSettle();
+      expect(find.text('My profile'), findsOneWidget);
+    });
+
+    testWidgets('[$name] candidate: save a job, see it in Saved jobs, unsave',
+        (tester) async {
+      final fakes = await _pumpApp(tester, size, _candidate);
+
+      // Bookmark "Flutter Developer" from the job list
+      final card = find.ancestor(
+        of: find.text('Flutter Developer').first,
+        matching: find.byType(JobCard),
+      );
+      await _scrollTo(tester, find.text('Flutter Developer'));
+      await tester.tap(
+        find.descendant(of: card, matching: find.byTooltip('Save job')),
+      );
+      await tester.pumpAndSettle();
+      expect(fakes.saved.saved.single.job.id, '1');
+
+      await tester.pump(const Duration(seconds: 4)); // toast
+      await tester.pumpAndSettle();
+
+      // Saved jobs tab
+      await tester.tap(find.text('Saved jobs').last);
+      await tester.pumpAndSettle();
+      expect(find.text('All (1)'), findsOneWidget);
+      expect(find.text('Flutter Developer'), findsOneWidget);
+      expect(find.textContaining('Saved today'), findsOneWidget);
+
+      // Unsave from the saved page
+      await tester.tap(find.byTooltip('Remove from saved'));
+      await tester.pumpAndSettle();
+      expect(fakes.saved.saved, isEmpty);
+      expect(find.text('No saved jobs yet'), findsOneWidget);
+    });
+
+    testWidgets('[$name] visitor: saving a job asks to sign in',
+        (tester) async {
+      await _pumpApp(tester, size);
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Find jobs'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Save job').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Welcome back'), findsOneWidget);
+    });
+
+    testWidgets('[$name] candidate: "Easy apply" filter hides imported jobs',
+        (tester) async {
+      await _pumpApp(tester, size, _candidate);
+
+      // 5 open internal jobs + 1 imported (Remotive)
+      expect(find.text('6 jobs'), findsOneWidget);
+
+      // On small screens the chip is off-screen in the horizontal filter row
+      final chip = find.widgetWithText(FilterChip, 'Easy apply');
+      await tester.ensureVisible(chip);
+      await tester.pumpAndSettle();
+      await tester.tap(chip);
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilterChip>(chip).selected, isTrue);
+
+      // Back to the top of the list to read the job count
+      final list = find
+          .descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.drag(list, const Offset(0, 5000));
+      await tester.pumpAndSettle();
+      expect(find.text('5 jobs'), findsOneWidget);
+      expect(find.text('via Remotive'), findsNothing);
+    });
+
+    testWidgets('[$name] candidate: apply then see it in Applications',
+        (tester) async {
+      final apps = (await _pumpApp(tester, size, _candidate)).applications;
+
+      expect(find.text('Hi Sara, jobs for you'), findsOneWidget);
+      expect(find.text('Flutter Developer'), findsWidgets);
+
+      // Mobile/tablet: opens the details page. Desktop: selects the job.
+      final card = find.text('Flutter Developer').first;
+      await tester.ensureVisible(card);
+      await tester.pumpAndSettle();
+      await tester.tap(card);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Apply now'));
+      await tester.pumpAndSettle();
+      expect(find.text('Apply to Atlas Digital'), findsOneWidget);
+      // Resume from the profile is shown in the apply form
+      expect(find.text('Sara CV.pdf'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField).last, 'Hello!');
+      await tester.tap(find.text('Submit application'));
+      await tester.pumpAndSettle();
+
+      expect(apps.apps, hasLength(1));
+      expect(apps.apps.single.coverLetter, 'Hello!');
+      expect(find.text('Applied · View status'), findsOneWidget);
+
+      await tester.tap(find.text('Applied · View status'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('My applications'), findsOneWidget);
+      expect(find.text('Active (1)'), findsOneWidget);
+    });
+
+    testWidgets('[$name] candidate: edit profile and save', (tester) async {
+      final fakes = await _pumpApp(tester, size, _candidate);
+
+      await tester.tap(find.text('Profile').last);
+      await tester.pumpAndSettle();
+
+      expect(find.text('My profile'), findsOneWidget);
+      expect(find.text('Sara CV.pdf'), findsOneWidget);
+      expect(find.text('Profile strength'), findsOneWidget);
+
+      final skillField = find.widgetWithText(
+        TextField,
+        'Add a skill (e.g. Flutter) and press Enter',
+      );
+      await tester.ensureVisible(skillField);
+      await tester.enterText(skillField, 'Dart');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(InputChip, 'Dart'), findsOneWidget);
+
+      final save = find.text('Save profile');
+      await tester.ensureVisible(save);
+      await tester.pumpAndSettle();
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+
+      expect(fakes.profile.saves, 1);
+      expect(fakes.profile.profile.skills, ['Dart']);
+      expect(fakes.profile.profile.headline, 'Flutter Developer');
+    });
+
+    testWidgets('[$name] candidate: fill profile from CV', (tester) async {
+      final fakes = await _pumpApp(tester, size, _candidate);
+
+      await tester.tap(find.text('Profile').last);
+      await tester.pumpAndSettle();
+
+      final fill = find.text('Fill profile from CV');
+      await tester.ensureVisible(fill);
+      await tester.pumpAndSettle();
+      await tester.tap(fill);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Found in your CV'), findsOneWidget);
+      // Headline already filled -> not pre-selected (no overwrite);
+      // location + 3 skills + 1 experience + 1 education are pre-selected.
+      expect(find.text('Import 6 items'), findsOneWidget);
+      expect(find.text('Replaces: Flutter Developer'), findsOneWidget);
+
+      await tester.tap(find.text('Import 6 items'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Found in your CV'), findsNothing);
+      expect(find.widgetWithText(InputChip, 'React'), findsOneWidget);
+      expect(find.text('Internship'), findsOneWidget);
+
+      // Wait for the "items added" toast to disappear (it covers the button)
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
+
+      final save = find.text('Save profile');
+      await tester.ensureVisible(save);
+      await tester.pumpAndSettle();
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+
+      final saved = fakes.profile.profile;
+      expect(saved.headline, 'Flutter Developer'); // kept
+      expect(saved.location, 'Oujda, Maroc');
+      expect(saved.skills, ['React', 'Node.js', 'Dart']);
+      expect(saved.experience.single.company, 'Atlas');
+      expect(saved.education.single.school, 'UPM');
+    });
+
+    testWidgets('[$name] recruiter dashboard + applicants page',
+        (tester) async {
+      await _pumpApp(tester, size, _recruiter);
+
+      expect(find.text('Welcome, Youssef'), findsOneWidget);
+      expect(find.text('Your job posts'), findsOneWidget);
+
+      await tester.tap(find.text('Flutter Developer').first);
+      await tester.pumpAndSettle();
+      expect(find.text('No applicants yet'), findsOneWidget);
+      expect(find.text('Close job'), findsOneWidget);
+    });
+  }
 }
