@@ -10,10 +10,17 @@ backend/.env
 
 # Python
 ai-service/.venv/
-ai-service/__pycache__/
+__pycache__/
+*.pyc
 ai-service/.env
 
 # IDE / OS
 .vscode/
 .idea/
 .DS_Store
+
+# Uploaded files (CVs) - private, never commit
+backend/uploads/
+
+# Android build output
+mobile/android/build/
