@@ -4,6 +4,7 @@ import '../core/responsive.dart';
 import '../core/theme.dart';
 import '../core/toast.dart';
 import 'app_logo.dart';
+import 'notification_bell.dart';
 import 'user_dropdown.dart';
 
 class ShellDestination {
@@ -78,6 +79,8 @@ class AppShell extends StatelessWidget {
             headerAction!,
             const SizedBox(width: 16),
           ],
+          const NotificationBell(),
+          const SizedBox(width: 4),
           const UserDropdown(),
           SizedBox(width: context.pagePadding),
         ],

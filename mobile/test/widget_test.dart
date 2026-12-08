@@ -5,15 +5,18 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mobile/data/application_repository.dart';
 import 'package:mobile/data/auth_repository.dart';
 import 'package:mobile/data/job_repository.dart';
+import 'package:mobile/data/notification_repository.dart';
 import 'package:mobile/data/profile_repository.dart';
 import 'package:mobile/data/saved_job_repository.dart';
 import 'package:mobile/models/candidate_profile.dart';
 import 'package:mobile/data/sample_jobs.dart';
 import 'package:mobile/main.dart';
+import 'package:mobile/models/app_notification.dart';
 import 'package:mobile/models/app_user.dart';
 import 'package:mobile/models/application.dart';
 import 'package:mobile/models/job.dart';
 import 'package:mobile/models/saved_job.dart';
+import 'package:mobile/providers/notifications_provider.dart';
 import 'package:mobile/widgets/job_widgets.dart';
 
 // ---------- Fakes: no network, no secure storage ----------
@@ -86,6 +89,52 @@ class _FakeApplicationRepository implements ApplicationRepository {
 }
 
 /// In-memory bookmarks.
+/// In-memory notifications: 2 unread status updates.
+class _FakeNotificationRepository implements NotificationRepository {
+  final List<AppNotification> items = [
+    AppNotification(
+      id: 'n1',
+      type: 'application_status',
+      title: 'Interview invitation',
+      message: 'Atlas Digital wants to interview you for Flutter Developer.',
+      link: '/candidate/applications',
+      status: ApplicationStatus.interview,
+      createdAt: DateTime.now().subtract(const Duration(hours: 2)),
+    ),
+    AppNotification(
+      id: 'n2',
+      type: 'application_status',
+      title: "You're shortlisted!",
+      message: 'Souk Tech shortlisted you for Backend Engineer.',
+      link: '/candidate/applications',
+      status: ApplicationStatus.shortlisted,
+      createdAt: DateTime.now().subtract(const Duration(days: 1)),
+    ),
+  ];
+
+  int get unread => items.where((n) => !n.read).length;
+
+  @override
+  Future<NotificationsState> list({int limit = 50}) async =>
+      NotificationsState(items: List.of(items), unreadCount: unread);
+
+  @override
+  Future<void> markAsRead(String id) async {
+    final i = items.indexWhere((n) => n.id == id);
+    if (i >= 0) items[i] = items[i].markedRead();
+  }
+
+  @override
+  Future<void> markAllAsRead() async {
+    for (var i = 0; i < items.length; i++) {
+      items[i] = items[i].markedRead();
+    }
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 class _FakeSavedJobRepository implements SavedJobRepository {
   final List<SavedJob> saved = [];
 
@@ -169,6 +218,7 @@ typedef _Fakes = ({
   _FakeApplicationRepository applications,
   _FakeProfileRepository profile,
   _FakeSavedJobRepository saved,
+  _FakeNotificationRepository notifications,
 });
 
 Future<_Fakes> _pumpApp(
@@ -185,6 +235,7 @@ Future<_Fakes> _pumpApp(
   final applications = _FakeApplicationRepository();
   final profile = _FakeProfileRepository();
   final saved = _FakeSavedJobRepository();
+  final notifications = _FakeNotificationRepository();
 
   await tester.pumpWidget(
     ProviderScope(
@@ -196,12 +247,20 @@ Future<_Fakes> _pumpApp(
         applicationRepositoryProvider.overrideWithValue(applications),
         profileRepositoryProvider.overrideWithValue(profile),
         savedJobRepositoryProvider.overrideWithValue(saved),
+        notificationRepositoryProvider.overrideWithValue(notifications),
+        // No 30 s polling timer in tests
+        notificationPollIntervalProvider.overrideWithValue(null),
       ],
       child: const MyApp(),
     ),
   );
   await tester.pumpAndSettle();
-  return (applications: applications, profile: profile, saved: saved);
+  return (
+    applications: applications,
+    profile: profile,
+    saved: saved,
+    notifications: notifications,
+  );
 }
 
 /// The job list is lazy (only visible cards are built): scroll it until
@@ -352,6 +411,42 @@ void main() {
       await tester.tap(find.byTooltip('Save job').first);
       await tester.pumpAndSettle();
       expect(find.text('Welcome back'), findsOneWidget);
+    });
+
+    testWidgets('[$name] notifications: badge, open one, mark all read',
+        (tester) async {
+      final fakes = await _pumpApp(tester, size, _candidate);
+
+      // Bell shows 2 unread
+      expect(find.byTooltip('Notifications (2 unread)'), findsOneWidget);
+      await tester.tap(find.byTooltip('Notifications (2 unread)'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Notifications'), findsWidgets);
+      expect(find.text('Interview invitation'), findsOneWidget);
+      expect(find.text('Unread (2)'), findsOneWidget);
+
+      // Open one: marked read + goes to the applications page
+      await tester.tap(find.text('Interview invitation'));
+      await tester.pumpAndSettle();
+      expect(fakes.notifications.items.first.read, isTrue);
+      expect(find.text('My applications'), findsOneWidget);
+      expect(find.byTooltip('Notifications (1 unread)'), findsOneWidget);
+
+      // Mark all as read
+      await tester.tap(find.byTooltip('Notifications (1 unread)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.done_all));
+      await tester.pumpAndSettle();
+      expect(fakes.notifications.unread, 0);
+      expect(find.text('Unread (0)'), findsOneWidget);
+      expect(find.byIcon(Icons.done_all), findsNothing);
+    });
+
+    testWidgets('[$name] recruiter also has the notification bell',
+        (tester) async {
+      await _pumpApp(tester, size, _recruiter);
+      expect(find.byTooltip('Notifications (2 unread)'), findsOneWidget);
     });
 
     testWidgets('[$name] candidate: "Easy apply" filter hides imported jobs',

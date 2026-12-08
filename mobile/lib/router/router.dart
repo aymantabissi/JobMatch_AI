@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../core/theme.dart';
 import '../providers/auth_provider.dart';
 import '../widgets/app_logo.dart';
+import '../features/notifications/notifications_page.dart';
 import '../features/onboarding/landing_page.dart';
 import '../features/auth/login_screen.dart';
 import '../features/auth/register_screen.dart';
@@ -132,11 +133,16 @@ final routerProvider = Provider<GoRouter>((ref) {
         ],
       ),
 
-GoRoute(
-  path: '/admin',
-  builder: (context, state) =>
-      const RoleHomePage(role: 'Admin'),
-),
+      // Candidates and recruiters (needs to be logged in)
+      GoRoute(
+        path: '/notifications',
+        builder: (context, state) => const NotificationsPage(),
+      ),
+
+      GoRoute(
+        path: '/admin',
+        builder: (context, state) => const RoleHomePage(role: 'Admin'),
+      ),
     ],
 
     redirect: (context, state) {
