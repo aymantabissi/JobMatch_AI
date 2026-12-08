@@ -52,3 +52,19 @@ exports.authorize = (...roles) => {
     next();
   };
 };
+
+// Like "protect", but never blocks: public routes (job list) use it to
+// know who is calling when a token is sent (e.g. to add match scores).
+exports.optionalAuth = async (req, res, next) => {
+  try {
+    const header = req.headers.authorization;
+    if (header && header.startsWith('Bearer ')) {
+      const decoded = jwt.verify(header.split(' ')[1], process.env.JWT_SECRET);
+      const user = await User.findById(decoded.id);
+      if (user) req.user = user;
+    }
+  } catch (error) {
+    // invalid / expired token: continue as a visitor
+  }
+  next();
+};

@@ -6,7 +6,7 @@ const connectDB = async () => {
         console.log(`MongoDB connected:${conn.connection.host}`);
     }catch(error){
         console.log(`MongoDB connection error: ${error.message}`);
-        precess.exit(1);
+        process.exit(1);
     }
 }
 module.exports = connectDB
