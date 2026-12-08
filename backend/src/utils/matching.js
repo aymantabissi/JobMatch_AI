@@ -1,6 +1,6 @@
 // Glue between our MongoDB documents and the ai-service /match endpoint.
 const CandidateProfile = require('../models/CandidateProfile');
-const { matchJobs } = require('./aiService');
+const { matchJobs, recommendJobs } = require('./aiService');
 
 /** Only what the matching engine needs (no phone, no CV file…). */
 const profileForMatching = (profile) => ({
@@ -19,9 +19,16 @@ const profileForMatching = (profile) => ({
   })),
 });
 
+const DAY = 24 * 60 * 60 * 1000;
+
 const jobForMatching = (job) => ({
   id: String(job._id),
   title: job.title || '',
+  company: job.company || '',
+  postedDaysAgo: Math.max(
+    0,
+    Math.floor((Date.now() - new Date(job.postedAt || job.createdAt || Date.now())) / DAY)
+  ),
   // Long imported descriptions: the beginning is enough and keeps it fast
   description: (job.description || '').slice(0, 4000),
   requirements: job.requirements || [],
@@ -69,4 +76,32 @@ const matchFields = (result) =>
       }
     : {};
 
-module.exports = { scoreJobsForUser, matchFields, profileForMatching };
+/**
+ * "Recommended for you" for one candidate.
+ * Returns { status, results } (same statuses as scoreJobsForUser).
+ */
+async function recommendForUser(userId, jobs, limit = 10) {
+  if (!jobs.length) return { status: 'ok', results: [] };
+
+  const profile = await CandidateProfile.findOne({ user: userId });
+  try {
+    const { enoughProfile, results } = await recommendJobs(
+      profileForMatching(profile),
+      jobs.map(jobForMatching),
+      limit
+    );
+    if (!enoughProfile) return { status: 'incomplete-profile', results: [] };
+    return { status: 'ok', results };
+  } catch (error) {
+    console.error('[recommend]', error.message);
+    return { status: 'unavailable', results: [] };
+  }
+}
+
+module.exports = {
+  scoreJobsForUser,
+  recommendForUser,
+  matchFields,
+  profileForMatching,
+  jobForMatching,
+};

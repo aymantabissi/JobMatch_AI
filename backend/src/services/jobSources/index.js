@@ -7,6 +7,7 @@
 // - Jobs that disappeared from the API (expired) are removed.
 const Job = require('../../models/Job');
 const SyncState = require('../../models/SyncState');
+const { notifyCandidatesInBackground } = require('../../utils/newMatches');
 const remotive = require('./remotive');
 const jooble = require('./jooble');
 
@@ -57,6 +58,13 @@ async function syncProvider(provider, { force = false } = {}) {
       );
       imported = result.upsertedCount;
       updated = result.modifiedCount;
+
+      // Brand-new jobs: tell the candidates they match (background)
+      const newIds = Object.values(result.upsertedIds || {});
+      if (newIds.length) {
+        const newJobs = await Job.find({ _id: { $in: newIds } });
+        notifyCandidatesInBackground(newJobs);
+      }
 
       // Not in the feed anymore = expired on the original site
       const ids = jobs.map((j) => j.externalId);

@@ -73,4 +73,32 @@ async function matchJobs(candidate, jobs) {
   };
 }
 
-module.exports = { parseCvFile, matchJobs, AiServiceError };
+/**
+ * Top jobs for one candidate ("Recommended for you").
+ * Returns { enoughProfile, results: [{ jobId, score, matchedSkills,
+ * missingSkills, reason }] }.
+ */
+async function recommendJobs(candidate, jobs, limit = 10) {
+  let response;
+  try {
+    response = await fetch(`${aiUrl()}/recommend`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ candidate, jobs, limit }),
+      signal: AbortSignal.timeout(MATCH_TIMEOUT_MS),
+    });
+  } catch (error) {
+    throw new AiServiceError('Le service de recommandation est indisponible', 503);
+  }
+
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new AiServiceError('Recommandation impossible', 502);
+  }
+  return {
+    enoughProfile: data.enoughProfile !== false,
+    results: Array.isArray(data.results) ? data.results : [],
+  };
+}
+
+module.exports = { parseCvFile, matchJobs, recommendJobs, AiServiceError };

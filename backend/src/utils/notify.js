@@ -81,4 +81,29 @@ function notifyWithdrawn({ application, job, candidateName }) {
   });
 }
 
-module.exports = { notifyStatusChange, notifyNewApplication, notifyWithdrawn };
+/** Candidate: new jobs that match my profile well. */
+function notifyNewMatches({ userId, jobs }) {
+  if (!jobs.length) return Promise.resolve();
+  const best = jobs[0];
+  const title =
+    jobs.length === 1
+      ? 'A new job matches your profile'
+      : `${jobs.length} new jobs match your profile`;
+  const others = jobs.length > 1 ? ` and ${jobs.length - 1} more` : '';
+
+  return safeCreate({
+    user: userId,
+    type: 'new_matches',
+    title,
+    message: `${best.title} at ${best.company} (${best.score}% match)${others}.`,
+    link: '/candidate',
+    data: { jobId: best.jobId },
+  });
+}
+
+module.exports = {
+  notifyStatusChange,
+  notifyNewApplication,
+  notifyWithdrawn,
+  notifyNewMatches,
+};

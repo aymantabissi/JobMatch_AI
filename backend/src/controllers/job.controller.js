@@ -1,6 +1,7 @@
 const Job = require('../models/Job');
 const { formatJob, isValidId } = require('../utils/formatters');
 const { scoreJobsForUser, matchFields } = require('../utils/matching');
+const { notifyCandidatesInBackground } = require('../utils/newMatches');
 
 const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -96,6 +97,9 @@ exports.createJob = async (req, res) => {
       company: data.company || req.user.companyName,
       recruiter: req.user._id,
     });
+
+    // Tell matching candidates (in the background, the recruiter doesn't wait)
+    notifyCandidatesInBackground([job]);
 
     res.status(201).json({
       message: 'Offre publiée avec succès',
