@@ -25,6 +25,17 @@ enum ApplicationStatus {
   bool get isFinal => this == hired || this == rejected || this == withdrawn;
   bool get isActive => !isFinal;
 
+  /// Statuses the recruiter can move to (same rules as the backend,
+  /// backend/src/utils/applicationStatus.js). Used for quick actions.
+  List<ApplicationStatus> get nextSteps => switch (this) {
+        submitted => const [inReview, rejected],
+        inReview => const [shortlisted, rejected],
+        shortlisted => const [interview, rejected],
+        interview => const [offer, rejected],
+        offer => const [hired, rejected],
+        _ => const [],
+      };
+
   /// Label of the recruiter button that moves an application to this status.
   String get actionLabel => switch (this) {
         inReview => 'Mark as reviewed',

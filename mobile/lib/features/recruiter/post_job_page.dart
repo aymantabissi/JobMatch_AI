@@ -10,10 +10,20 @@ import '../../data/job_repository.dart';
 import '../../models/job.dart';
 import '../../providers/job_providers.dart';
 import '../../widgets/app_text_field.dart';
+import '../../widgets/application_widgets.dart';
+import 'recruiter_actions.dart';
 
-/// Recruiter: form to publish a new job.
+/// Recruiter job form:
+/// - new job            /recruiter/jobs/new
+/// - edit a job         /recruiter/jobs/:id/edit        ([jobId])
+/// - duplicate a job    /recruiter/jobs/new?from=:id    ([copyFromId])
 class PostJobPage extends ConsumerStatefulWidget {
-  const PostJobPage({super.key});
+  final String? jobId;
+  final String? copyFromId;
+
+  const PostJobPage({super.key, this.jobId, this.copyFromId});
+
+  bool get isEdit => jobId != null;
 
   @override
   ConsumerState<PostJobPage> createState() => _PostJobPageState();
@@ -32,6 +42,20 @@ class _PostJobPageState extends ConsumerState<PostJobPage> {
   String _type = Job.types.first;
   bool _remote = false;
   bool _sending = false;
+  bool _filled = false; // form filled from the edited / copied job
+
+  /// Edit / duplicate: put the existing job in the form (once).
+  void _fillFrom(Job job, {required bool copy}) {
+    _filled = true;
+    _title.text = copy ? '${job.title} (copy)' : job.title;
+    _location.text = job.location;
+    _salary.text = job.salary;
+    _description.text = job.description;
+    _requirements.text = job.requirements.join('\n');
+    _skills.text = job.skills.join(', ');
+    _type = Job.types.contains(job.type) ? job.type : Job.types.first;
+    _remote = job.remote;
+  }
 
   @override
   void dispose() {
@@ -59,31 +83,54 @@ class _PostJobPageState extends ConsumerState<PostJobPage> {
     final router = GoRouter.of(context);
     setState(() => _sending = true);
 
-    try {
-      await ref.read(jobRepositoryProvider).create(
-            title: _title.text.trim(),
-            location: _location.text.trim(),
-            description: _description.text.trim(),
-            type: _type,
-            remote: _remote,
-            salary: _salary.text.trim(),
-            // One requirement per line
-            requirements: _requirements.text
-                .split('\n')
-                .map((e) => e.trim())
-                .where((e) => e.isNotEmpty)
-                .toList(),
-            // Comma separated
-            skills: _skills.text
-                .split(',')
-                .map((e) => e.trim())
-                .where((e) => e.isNotEmpty)
-                .toList(),
-          );
+    // One requirement per line, skills comma separated
+    final requirements = _requirements.text
+        .split('\n')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    final skills = _skills.text
+        .split(',')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    final repo = ref.read(jobRepositoryProvider);
 
-      ref.invalidate(myJobsProvider);
-      showToast(messenger, 'Job published!', type: ToastType.success);
-      router.go('/recruiter');
+    try {
+      if (widget.isEdit) {
+        await repo.update(
+          widget.jobId!,
+          title: _title.text.trim(),
+          location: _location.text.trim(),
+          description: _description.text.trim(),
+          type: _type,
+          remote: _remote,
+          salary: _salary.text.trim(),
+          requirements: requirements,
+          skills: skills,
+        );
+      } else {
+        await repo.create(
+          title: _title.text.trim(),
+          location: _location.text.trim(),
+          description: _description.text.trim(),
+          type: _type,
+          remote: _remote,
+          salary: _salary.text.trim(),
+          requirements: requirements,
+          skills: skills,
+        );
+      }
+
+      refreshRecruiterData(ref, jobId: widget.jobId);
+      showToast(
+        messenger,
+        widget.isEdit ? 'Job updated' : 'Job published!',
+        type: ToastType.success,
+      );
+      router.go(
+        widget.isEdit ? '/recruiter/jobs/${widget.jobId}' : '/recruiter/jobs',
+      );
     } catch (e) {
       if (mounted) setState(() => _sending = false);
       showToast(messenger, apiError(e), type: ToastType.error);
@@ -97,6 +144,33 @@ class _PostJobPageState extends ConsumerState<PostJobPage> {
 
   @override
   Widget build(BuildContext context) {
+    final sourceId = widget.jobId ?? widget.copyFromId;
+    final pageTitle = widget.isEdit
+        ? 'Edit job'
+        : widget.copyFromId != null
+            ? 'Duplicate job'
+            : 'Post a job';
+
+    if (sourceId != null && !_filled) {
+      final jobs = ref.watch(myJobsProvider);
+      final source = jobs.value?.where((j) => j.id == sourceId).firstOrNull;
+
+      if (source != null) {
+        _fillFrom(source, copy: !widget.isEdit);
+      } else {
+        return Scaffold(
+          appBar: AppBar(title: Text(pageTitle)),
+          body: jobs.hasValue || jobs.hasError
+              ? const MessageBlock(
+                  icon: Icons.search_off,
+                  title: 'Job not found',
+                  message: 'This job does not exist or is not yours.',
+                )
+              : const LoadingBlock(),
+        );
+      }
+    }
+
     final form = Form(
       key: _formKey,
       child: Column(
@@ -172,7 +246,7 @@ class _PostJobPageState extends ConsumerState<PostJobPage> {
           ),
           const SizedBox(height: 28),
           LoadingButton(
-            label: 'Publish job',
+            label: widget.isEdit ? 'Save changes' : 'Publish job',
             loading: _sending,
             onPressed: _submit,
           ),
@@ -181,7 +255,7 @@ class _PostJobPageState extends ConsumerState<PostJobPage> {
     );
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Post a job')),
+      appBar: AppBar(title: Text(pageTitle)),
       body: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(vertical: 24),
         child: MaxWidthBox(

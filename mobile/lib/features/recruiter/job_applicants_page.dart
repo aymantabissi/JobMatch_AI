@@ -1,13 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/dio_client.dart';
 import '../../core/format.dart';
 import '../../core/responsive.dart';
 import '../../core/theme.dart';
-import '../../core/toast.dart';
 import '../../data/application_repository.dart';
-import '../../data/job_repository.dart';
 import '../../models/application.dart';
 import '../../models/candidate_profile.dart';
 import '../../models/job.dart';
@@ -15,6 +14,7 @@ import '../../providers/job_providers.dart';
 import '../../widgets/application_widgets.dart';
 import '../../widgets/cv_widgets.dart';
 import '../../widgets/job_widgets.dart';
+import 'recruiter_actions.dart';
 
 /// Recruiter: applicants of one job + open/close the job.
 class JobApplicantsPage extends ConsumerWidget {
@@ -27,23 +27,6 @@ class JobApplicantsPage extends ConsumerWidget {
       if (j.id == jobId) return j;
     }
     return null;
-  }
-
-  Future<void> _toggleJob(BuildContext context, WidgetRef ref, Job job) async {
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      await ref
-          .read(jobRepositoryProvider)
-          .setStatus(job.id, job.active ? 'closed' : 'open');
-      ref.invalidate(myJobsProvider);
-      showToast(
-        messenger,
-        job.active ? 'Job closed' : 'Job reopened',
-        type: ToastType.success,
-      );
-    } catch (e) {
-      showToast(messenger, apiError(e), type: ToastType.error);
-    }
   }
 
   @override
@@ -77,9 +60,9 @@ class JobApplicantsPage extends ConsumerWidget {
         for (final app in async.value!)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
-            child: _ApplicantCard(
+            child: ApplicantCard(
               application: app,
-              onTap: () => _showApplicant(context, app.id, jobId),
+              onTap: () => showApplicantDetails(context, app.id, jobId: jobId),
             ),
           ),
       ];
@@ -90,10 +73,16 @@ class JobApplicantsPage extends ConsumerWidget {
         title: Text(job?.title ?? 'Applicants'),
         actions: [
           if (job != null)
+            IconButton(
+              tooltip: 'Edit job',
+              onPressed: () => context.go('/recruiter/jobs/${job.id}/edit'),
+              icon: const Icon(Icons.edit_outlined),
+            ),
+          if (job != null)
             Padding(
               padding: EdgeInsets.only(right: context.pagePadding - 8),
               child: TextButton.icon(
-                onPressed: () => _toggleJob(context, ref, job),
+                onPressed: () => toggleJobOpen(context, ref, job),
                 style: TextButton.styleFrom(
                   foregroundColor:
                       job.active ? AppColors.danger : AppColors.primary,
@@ -154,10 +143,21 @@ class JobApplicantsPage extends ConsumerWidget {
   }
 }
 
-class _ApplicantCard extends StatelessWidget {
+/// One applicant (used on the job page, the Candidates tab and the
+/// dashboard). [showJob]: also show which job they applied to.
+class ApplicantCard extends StatelessWidget {
   final Application application;
   final VoidCallback onTap;
-  const _ApplicantCard({required this.application, required this.onTap});
+  final bool showJob;
+  final bool quickActions;
+
+  const ApplicantCard({
+    super.key,
+    required this.application,
+    required this.onTap,
+    this.showJob = false,
+    this.quickActions = true,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -197,6 +197,28 @@ class _ApplicantCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(color: AppColors.muted),
                     ),
+                    if (showJob && application.job != null) ...[
+                      const SizedBox(height: 2),
+                      Row(
+                        children: [
+                          const Icon(Icons.work_outline,
+                              size: 14, color: AppColors.primary),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: Text(
+                              application.job!.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: AppColors.primary,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                     if (application.candidateSkills.isNotEmpty) ...[
                       const SizedBox(height: 4),
                       Text(
@@ -232,7 +254,9 @@ class _ApplicantCard extends StatelessWidget {
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right, color: AppColors.subtle),
+              quickActions
+                  ? ApplicantQuickActions(application: application)
+                  : const Icon(Icons.chevron_right, color: AppColors.subtle),
             ],
           ),
         ),
@@ -241,7 +265,12 @@ class _ApplicantCard extends StatelessWidget {
   }
 }
 
-Future<void> _showApplicant(BuildContext context, String id, String jobId) {
+/// Applicant details: bottom sheet on mobile, dialog on tablet/desktop.
+Future<void> showApplicantDetails(
+  BuildContext context,
+  String id, {
+  String? jobId,
+}) {
   final content = _ApplicantDetails(id: id, jobId: jobId);
 
   if (context.isMobile) {
@@ -271,7 +300,7 @@ Future<void> _showApplicant(BuildContext context, String id, String jobId) {
 /// Candidate info, cover letter, timeline and the next-step buttons.
 class _ApplicantDetails extends ConsumerStatefulWidget {
   final String id;
-  final String jobId;
+  final String? jobId;
   const _ApplicantDetails({required this.id, required this.jobId});
 
   @override
@@ -288,27 +317,17 @@ class _ApplicantDetailsState extends ConsumerState<_ApplicantDetails> {
     super.dispose();
   }
 
-  Future<void> _move(ApplicationStatus status) async {
-    final messenger = ScaffoldMessenger.of(context);
+  Future<void> _move(Application app, ApplicationStatus status) async {
     setState(() => _sending = status);
-
-    try {
-      await ref
-          .read(applicationRepositoryProvider)
-          .updateStatus(widget.id, status, note: _note.text.trim());
-      _note.clear();
-      ref.invalidate(applicationDetailProvider(widget.id));
-      ref.invalidate(jobApplicantsProvider(widget.jobId));
-      showToast(
-        messenger,
-        'Status updated: ${status.label}',
-        type: ToastType.success,
-      );
-    } catch (e) {
-      showToast(messenger, apiError(e), type: ToastType.error);
-    } finally {
-      if (mounted) setState(() => _sending = null);
-    }
+    final ok = await moveApplication(
+      context,
+      ref,
+      app,
+      status,
+      note: _note.text.trim(),
+    );
+    if (ok) _note.clear();
+    if (mounted) setState(() => _sending = null);
   }
 
   @override
@@ -472,7 +491,7 @@ class _ApplicantDetailsState extends ConsumerState<_ApplicantDetails> {
                   children: [
                     for (final s in forward)
                       ElevatedButton(
-                        onPressed: _sending == null ? () => _move(s) : null,
+                        onPressed: _sending == null ? () => _move(app, s) : null,
                         child: _sending == s
                             ? const SizedBox(
                                 width: 18,
@@ -487,7 +506,7 @@ class _ApplicantDetailsState extends ConsumerState<_ApplicantDetails> {
                     if (canReject)
                       OutlinedButton(
                         onPressed: _sending == null
-                            ? () => _move(ApplicationStatus.rejected)
+                            ? () => _move(app, ApplicationStatus.rejected)
                             : null,
                         style: OutlinedButton.styleFrom(
                           foregroundColor: AppColors.danger,

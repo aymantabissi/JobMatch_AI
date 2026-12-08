@@ -115,4 +115,32 @@ class JobRepository {
     final response = await dio.patch('/jobs/$id', data: {'status': status});
     return _job(response.data);
   }
+
+  /// Recruiter: edit a job (same fields as [create]).
+  Future<Job> update(
+    String id, {
+    required String title,
+    required String location,
+    required String description,
+    required String type,
+    required bool remote,
+    String salary = '',
+    List<String> requirements = const [],
+    List<String> skills = const [],
+  }) async {
+    final response = await dio.patch(
+      '/jobs/$id',
+      data: {
+        'title': title,
+        'location': location,
+        'description': description,
+        'type': type,
+        'remote': remote,
+        'salary': salary,
+        'requirements': requirements,
+        'skills': skills,
+      },
+    );
+    return _job(response.data);
+  }
 }

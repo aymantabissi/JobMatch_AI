@@ -16,7 +16,10 @@ import '../features/candidate/profile_page.dart';
 import '../features/candidate/saved_jobs_page.dart';
 import '../features/recruiter/job_applicants_page.dart';
 import '../features/recruiter/post_job_page.dart';
+import '../features/recruiter/recruiter_candidates_page.dart';
 import '../features/recruiter/recruiter_home_page.dart';
+import '../features/recruiter/recruiter_jobs_page.dart';
+import '../models/application.dart';
 
 final publicRoutes = [
   '/onboarding',
@@ -120,15 +123,43 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/recruiter',
         builder: (context, state) => const RecruiterHomePage(),
         routes: [
-          // "new" is declared before ":id" so it is not read as an id
+          // Jobs tab
           GoRoute(
-            path: 'jobs/new',
-            builder: (context, state) => const PostJobPage(),
+            path: 'jobs',
+            builder: (context, state) => const RecruiterJobsPage(),
+            routes: [
+              // "new" is declared before ":id" so it is not read as an id.
+              // ?from=<id> = duplicate an existing job
+              GoRoute(
+                path: 'new',
+                builder: (context, state) => PostJobPage(
+                  copyFromId: state.uri.queryParameters['from'],
+                ),
+              ),
+              GoRoute(
+                path: ':id',
+                builder: (context, state) =>
+                    JobApplicantsPage(jobId: state.pathParameters['id']!),
+                routes: [
+                  GoRoute(
+                    path: 'edit',
+                    builder: (context, state) =>
+                        PostJobPage(jobId: state.pathParameters['id']),
+                  ),
+                ],
+              ),
+            ],
           ),
+          // Candidates tab: /recruiter/candidates?status=interview
           GoRoute(
-            path: 'jobs/:id',
-            builder: (context, state) =>
-                JobApplicantsPage(jobId: state.pathParameters['id']!),
+            path: 'candidates',
+            builder: (context, state) {
+              final status = state.uri.queryParameters['status'];
+              return RecruiterCandidatesPage(
+                initialStatus:
+                    status == null ? null : ApplicationStatus.fromApi(status),
+              );
+            },
           ),
         ],
       ),

@@ -7,6 +7,7 @@ import 'package:mobile/data/auth_repository.dart';
 import 'package:mobile/data/job_repository.dart';
 import 'package:mobile/data/notification_repository.dart';
 import 'package:mobile/data/profile_repository.dart';
+import 'package:mobile/data/recruiter_repository.dart';
 import 'package:mobile/data/saved_job_repository.dart';
 import 'package:mobile/models/candidate_profile.dart';
 import 'package:mobile/data/sample_jobs.dart';
@@ -16,6 +17,7 @@ import 'package:mobile/models/app_user.dart';
 import 'package:mobile/models/application.dart';
 import 'package:mobile/models/job.dart';
 import 'package:mobile/models/recommendation.dart';
+import 'package:mobile/models/recruiter_stats.dart';
 import 'package:mobile/models/saved_job.dart';
 import 'package:mobile/providers/notifications_provider.dart';
 import 'package:mobile/widgets/job_widgets.dart';
@@ -64,6 +66,25 @@ class _FakeJobRepository implements JobRepository {
   @override
   Future<List<Job>> myJobs() async => sampleJobs;
 
+  /// Recruiter edits: (jobId, new title)
+  final List<(String, String)> updates = [];
+
+  @override
+  Future<Job> update(
+    String id, {
+    required String title,
+    required String location,
+    required String description,
+    required String type,
+    required bool remote,
+    String salary = '',
+    List<String> requirements = const [],
+    List<String> skills = const [],
+  }) async {
+    updates.add((id, title));
+    return sampleJobs.firstWhere((j) => j.id == id);
+  }
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -104,11 +125,79 @@ class _FakeApplicationRepository implements ApplicationRepository {
   Future<List<Application>> forJob(String jobId) async =>
       apps.where((a) => a.jobId == jobId).toList();
 
+  /// Recruiter status changes: (applicationId, status)
+  final List<(String, ApplicationStatus)> moves = [];
+
+  @override
+  Future<ApplicationDetail> updateStatus(
+    String applicationId,
+    ApplicationStatus status, {
+    String note = '',
+  }) async {
+    moves.add((applicationId, status));
+    return ApplicationDetail(
+      Application(id: applicationId, status: status, jobId: '1'),
+      status.nextSteps,
+    );
+  }
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 /// In-memory bookmarks.
+/// Recruiter dashboard data: Sara (new, 90%) and Omar (interview, 70%).
+class _FakeRecruiterRepository implements RecruiterRepository {
+  static final _sara = Application(
+    id: 'r1',
+    status: ApplicationStatus.submitted,
+    jobId: '1',
+    job: sampleJobs.firstWhere((j) => j.id == '1'),
+    candidateName: 'Sara El Amrani',
+    candidateEmail: 'sara@example.com',
+    candidateHeadline: 'Flutter Developer',
+    matchScore: 90,
+    createdAt: DateTime.now(),
+  );
+  static final _omar = Application(
+    id: 'r2',
+    status: ApplicationStatus.interview,
+    jobId: '2',
+    job: sampleJobs.firstWhere((j) => j.id == '2'),
+    candidateName: 'Omar Idrissi',
+    candidateEmail: 'omar@example.com',
+    matchScore: 70,
+    createdAt: DateTime.now(),
+  );
+
+  @override
+  Future<RecruiterStats> stats() async => RecruiterStats(
+        openJobs: 6,
+        closedJobs: 1,
+        totalJobs: 7,
+        activeApplicants: 2,
+        newThisWeek: 2,
+        pipeline: const {
+          ApplicationStatus.submitted: 1,
+          ApplicationStatus.interview: 1,
+        },
+        recent: [_sara, _omar],
+      );
+
+  @override
+  Future<List<Application>> applications({
+    ApplicationStatus? status,
+    String? jobId,
+  }) async =>
+      [_sara, _omar]
+          .where((a) => status == null || a.status == status)
+          .where((a) => jobId == null || a.jobId == jobId)
+          .toList();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 /// In-memory notifications: 2 unread status updates.
 class _FakeNotificationRepository implements NotificationRepository {
   final List<AppNotification> items = [
@@ -239,6 +328,7 @@ typedef _Fakes = ({
   _FakeProfileRepository profile,
   _FakeSavedJobRepository saved,
   _FakeNotificationRepository notifications,
+  _FakeJobRepository jobs,
 });
 
 Future<_Fakes> _pumpApp(
@@ -256,14 +346,15 @@ Future<_Fakes> _pumpApp(
   final profile = _FakeProfileRepository();
   final saved = _FakeSavedJobRepository();
   final notifications = _FakeNotificationRepository();
+  final jobs = _FakeJobRepository(user?.role == 'candidate' ? matching : null);
 
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
         authRepositoryProvider.overrideWithValue(_FakeAuthRepository(user)),
-        jobRepositoryProvider.overrideWithValue(
-          _FakeJobRepository(user?.role == 'candidate' ? matching : null),
-        ),
+        jobRepositoryProvider.overrideWithValue(jobs),
+        recruiterRepositoryProvider
+            .overrideWithValue(_FakeRecruiterRepository()),
         applicationRepositoryProvider.overrideWithValue(applications),
         profileRepositoryProvider.overrideWithValue(profile),
         savedJobRepositoryProvider.overrideWithValue(saved),
@@ -280,6 +371,7 @@ Future<_Fakes> _pumpApp(
     profile: profile,
     saved: saved,
     notifications: notifications,
+    jobs: jobs,
   );
 }
 
@@ -637,17 +729,110 @@ void main() {
       expect(saved.education.single.school, 'UPM');
     });
 
-    testWidgets('[$name] recruiter dashboard + applicants page',
-        (tester) async {
+    testWidgets('[$name] recruiter dashboard', (tester) async {
       await _pumpApp(tester, size, _recruiter);
 
       expect(find.text('Welcome, Youssef'), findsOneWidget);
-      expect(find.text('Your job posts'), findsOneWidget);
+      expect(find.text('Active applicants'), findsOneWidget);
+      expect(find.text('Hiring pipeline'), findsOneWidget);
+      expect(find.text('Interview: 1'), findsOneWidget);
+      expect(find.text('Latest applicants'), findsOneWidget);
+      expect(find.text('Sara El Amrani'), findsOneWidget);
 
-      await tester.tap(find.text('Flutter Developer').first);
+      // Job of a latest job opens its applicants page
+      final job = find.text('Your latest jobs');
+      await tester.ensureVisible(job);
+      await tester.pumpAndSettle();
+      expect(job, findsOneWidget);
+    });
+
+    testWidgets('[$name] recruiter Jobs tab: filter + applicants page',
+        (tester) async {
+      await _pumpApp(tester, size, _recruiter);
+
+      await tester.tap(find.text('Jobs').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Job posts'), findsOneWidget);
+      expect(find.text('6 open · 1 closed'), findsOneWidget);
+
+      await tester.tap(find.text('Closed (1)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Data Analyst Intern'), findsOneWidget);
+      expect(find.text('Flutter Developer'), findsNothing);
+
+      await tester.tap(find.text('Data Analyst Intern'));
       await tester.pumpAndSettle();
       expect(find.text('No applicants yet'), findsOneWidget);
-      expect(find.text('Close job'), findsOneWidget);
+      expect(find.text('Reopen job'), findsOneWidget);
+    });
+
+    testWidgets('[$name] recruiter edits a job from the jobs menu',
+        (tester) async {
+      final fakes = await _pumpApp(tester, size, _recruiter);
+
+      await tester.tap(find.text('Jobs').last);
+      await tester.pumpAndSettle();
+      // "⋮" menu of the "Flutter Developer" row
+      final row = find
+          .ancestor(
+            of: find.text('Flutter Developer'),
+            matching: find.byType(InkWell),
+          )
+          .first;
+      final menu = find.descendant(
+        of: row,
+        matching: find.byTooltip('Job actions'),
+      );
+      await tester.ensureVisible(menu);
+      await tester.pumpAndSettle();
+      await tester.tap(menu);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Edit').last);
+      await tester.pumpAndSettle();
+
+      expect(find.widgetWithText(AppBar, 'Edit job'), findsOneWidget);
+      // Form pre-filled with the job; the first field is the title
+      expect(find.text('Flutter Developer'), findsOneWidget);
+      await tester.enterText(
+        find.byType(TextFormField).first,
+        'Senior Flutter Developer',
+      );
+      // Leave the field, otherwise it scrolls itself back into view
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+
+      final save = find.text('Save changes');
+      await tester.ensureVisible(save);
+      await tester.pumpAndSettle();
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+
+      expect(fakes.jobs.updates.single, ('1', 'Senior Flutter Developer'));
+    });
+
+    testWidgets('[$name] recruiter Candidates tab: filter + quick reject',
+        (tester) async {
+      final fakes = await _pumpApp(tester, size, _recruiter);
+
+      await tester.tap(find.text('Candidates').last);
+      await tester.pumpAndSettle();
+      expect(find.text('2 candidates · best AI match first'), findsOneWidget);
+
+      // Status filter
+      final interview = find.widgetWithText(ChoiceChip, 'Interview');
+      await tester.ensureVisible(interview); // horizontal chip row
+      await tester.pumpAndSettle();
+      await tester.tap(interview);
+      await tester.pumpAndSettle();
+      expect(find.text('Omar Idrissi'), findsOneWidget);
+      expect(find.text('Sara El Amrani'), findsNothing);
+
+      // Quick action: reject Omar without opening the details
+      await tester.tap(find.byTooltip('Quick actions'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Reject'));
+      await tester.pumpAndSettle();
+      expect(fakes.applications.moves.single, ('r2', ApplicationStatus.rejected));
     });
   }
 }

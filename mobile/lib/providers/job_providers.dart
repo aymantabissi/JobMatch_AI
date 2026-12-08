@@ -5,6 +5,8 @@ import '../data/job_repository.dart';
 import '../models/application.dart';
 import '../models/job.dart';
 import '../models/recommendation.dart';
+import '../models/recruiter_stats.dart';
+import '../data/recruiter_repository.dart';
 
 /// Search query sent to GET /api/jobs
 typedef JobQuery = ({String what, String where});
@@ -32,6 +34,22 @@ final myApplicationsProvider =
 /// Recruiter: my job posts.
 final myJobsProvider = FutureProvider.autoDispose<List<Job>>((ref) {
   return ref.read(jobRepositoryProvider).myJobs();
+});
+
+/// Recruiter: dashboard numbers.
+final recruiterStatsProvider = FutureProvider.autoDispose<RecruiterStats>((ref) {
+  return ref.read(recruiterRepositoryProvider).stats();
+});
+
+/// Filters of the recruiter "Candidates" tab.
+typedef ApplicantFilter = ({ApplicationStatus? status, String? jobId});
+
+/// Recruiter: applicants of all jobs (filtered).
+final recruiterApplicationsProvider = FutureProvider.autoDispose
+    .family<List<Application>, ApplicantFilter>((ref, filter) {
+  return ref
+      .read(recruiterRepositoryProvider)
+      .applications(status: filter.status, jobId: filter.jobId);
 });
 
 /// Recruiter: applicants of one job.
