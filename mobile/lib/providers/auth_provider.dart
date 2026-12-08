@@ -123,6 +123,13 @@ class AuthNotifier extends Notifier<AuthState> {
     }
   }
 
+  // Clear the error message (e.g. when switching between login/register)
+  void clearError() {
+    if (state.error != null) {
+      state = state.copyWith(clearError: true);
+    }
+  }
+
   // LOGOUT
   Future<void> logout() async {
     await _repo.logout();
