@@ -28,8 +28,54 @@ class _FakeAuthRepository implements AuthRepository {
   final AppUser? user;
   _FakeAuthRepository([this.user]);
 
+  final List<String> calls = [];
+
   @override
   Future<AppUser?> restoreSession() async => user;
+
+  @override
+  Future<AppUser> updateAccount({
+    required String fullName,
+    String? companyName,
+  }) async {
+    calls.add('update:$fullName');
+    return AppUser(
+      id: user!.id,
+      fullName: fullName,
+      email: user!.email,
+      role: user!.role,
+      companyName: companyName ?? user!.companyName,
+    );
+  }
+
+  @override
+  Future<AppUser> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    calls.add('password:$currentPassword>$newPassword');
+    return user!;
+  }
+
+  @override
+  Future<void> deleteAccount(String password) async =>
+      calls.add('delete:$password');
+
+  @override
+  Future<String> forgotPassword(String email) async {
+    calls.add('forgot:$email');
+    return 'Code sent';
+  }
+
+  @override
+  Future<AppUser> resetPassword({
+    required String email,
+    required String code,
+    required String password,
+  }) async {
+    calls.add('reset:$email:$code:$password');
+    return _candidate;
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -329,6 +375,7 @@ typedef _Fakes = ({
   _FakeSavedJobRepository saved,
   _FakeNotificationRepository notifications,
   _FakeJobRepository jobs,
+  _FakeAuthRepository auth,
 });
 
 Future<_Fakes> _pumpApp(
@@ -346,12 +393,13 @@ Future<_Fakes> _pumpApp(
   final profile = _FakeProfileRepository();
   final saved = _FakeSavedJobRepository();
   final notifications = _FakeNotificationRepository();
+  final auth = _FakeAuthRepository(user);
   final jobs = _FakeJobRepository(user?.role == 'candidate' ? matching : null);
 
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        authRepositoryProvider.overrideWithValue(_FakeAuthRepository(user)),
+        authRepositoryProvider.overrideWithValue(auth),
         jobRepositoryProvider.overrideWithValue(jobs),
         recruiterRepositoryProvider
             .overrideWithValue(_FakeRecruiterRepository()),
@@ -372,6 +420,7 @@ Future<_Fakes> _pumpApp(
     saved: saved,
     notifications: notifications,
     jobs: jobs,
+    auth: auth,
   );
 }
 
@@ -727,6 +776,113 @@ void main() {
       expect(saved.skills, ['React', 'Node.js', 'Dart']);
       expect(saved.experience.single.company, 'Atlas');
       expect(saved.education.single.school, 'UPM');
+    });
+
+    testWidgets('[$name] register refuses a weak password', (tester) async {
+      await _pumpApp(tester, size);
+      await tester.tap(find.widgetWithText(TextButton, 'Sign in').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Create an account'));
+      await tester.pumpAndSettle();
+
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.at(0), 'Sara');
+      await tester.enterText(fields.at(1), 'sara@example.com');
+      await tester.enterText(fields.at(2), 'abc123'); // too short
+      final submit = find.widgetWithText(ElevatedButton, 'Create account');
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+      expect(find.text('Minimum 8 caractères'), findsOneWidget);
+
+      await tester.enterText(fields.at(2), 'abcdefgh'); // no digit
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+      expect(find.text('Au moins un chiffre'), findsOneWidget);
+    });
+
+    testWidgets('[$name] forgot password: code + new password -> logged in',
+        (tester) async {
+      final fakes = await _pumpApp(tester, size);
+      await tester.tap(find.widgetWithText(TextButton, 'Sign in').first);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Forgot password?'));
+      await tester.pumpAndSettle();
+      expect(find.text('Forgot your password?'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextFormField).first, 'sara@example.com');
+      await tester.tap(find.text('Send code'));
+      await tester.pumpAndSettle();
+      expect(find.text('Check your email'), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 4)); // toast
+      await tester.pumpAndSettle();
+
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.at(0), '123456');
+      await tester.enterText(fields.at(1), 'NewPassw0rd');
+      final reset = find.text('Reset password');
+      await tester.ensureVisible(reset);
+      await tester.tap(reset);
+      await tester.pumpAndSettle();
+
+      expect(fakes.auth.calls, [
+        'forgot:sara@example.com',
+        'reset:sara@example.com:123456:NewPassw0rd',
+      ]);
+      // Logged in -> candidate home
+      expect(find.text('Hi Sara, jobs for you'), findsOneWidget);
+    });
+
+    testWidgets('[$name] account settings: name, password, delete',
+        (tester) async {
+      final fakes = await _pumpApp(tester, size, _candidate);
+
+      // Open from the account menu
+      await tester.tap(find.byTooltip('Account menu'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Account settings'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(AppBar, 'Account settings'), findsOneWidget);
+
+      // Name
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.at(0), 'Sara Amrani');
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Save'));
+      await tester.pumpAndSettle();
+      expect(fakes.auth.calls.last, 'update:Sara Amrani');
+
+      // Password: confirmation must match
+      await tester.enterText(fields.at(1), 'OldPassw0rd');
+      await tester.enterText(fields.at(2), 'NewPassw0rd');
+      await tester.enterText(fields.at(3), 'Different1');
+      final change = find.widgetWithText(ElevatedButton, 'Change password');
+      await tester.ensureVisible(change);
+      await tester.tap(change);
+      await tester.pumpAndSettle();
+      expect(find.text('Les mots de passe ne correspondent pas'), findsOneWidget);
+
+      await tester.enterText(fields.at(3), 'NewPassw0rd');
+      await tester.tap(change);
+      await tester.pumpAndSettle();
+      expect(fakes.auth.calls.last, 'password:OldPassw0rd>NewPassw0rd');
+
+      // Delete account -> back to the landing page
+      await tester.pump(const Duration(seconds: 4)); // toast
+      await tester.pumpAndSettle();
+      final delete = find.text('Delete my account');
+      await tester.ensureVisible(delete);
+      await tester.tap(delete);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)),
+        'NewPassw0rd',
+      );
+      await tester.tap(find.text('Delete forever'));
+      await tester.pumpAndSettle();
+      expect(fakes.auth.calls.last, 'delete:NewPassw0rd');
+      expect(find.text('Your next job starts here'), findsOneWidget);
     });
 
     testWidgets('[$name] recruiter dashboard', (tester) async {

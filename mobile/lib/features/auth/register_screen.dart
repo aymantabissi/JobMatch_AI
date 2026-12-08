@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme.dart';
 import '../../core/toast.dart';
+import '../../core/validators.dart';
 import '../../providers/auth_provider.dart';
 import '../../widgets/app_text_field.dart';
 import '../../widgets/auth_layout.dart';
@@ -146,7 +147,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
               const SizedBox(height: 18),
               AppTextField(
                 label: 'Password',
-                hint: 'At least 6 characters',
+                hint: '8+ characters, letters and numbers',
                 icon: Icons.lock_outline,
                 controller: _password,
                 password: true,
@@ -154,12 +155,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     ? TextInputAction.next
                     : TextInputAction.done,
                 autofillHints: const [AutofillHints.newPassword],
-                validator: (value) {
-                  if (value == null || value.length < 6) {
-                    return 'Minimum 6 caractères';
-                  }
-                  return null;
-                },
+                validator: validatePassword,
               ),
               AnimatedSize(
                 duration: const Duration(milliseconds: 200),

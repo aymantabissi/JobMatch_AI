@@ -138,4 +138,67 @@ class AuthRepository {
   Future<void> logout() async {
     await storage.clear();
   }
+
+  // ---------------- Account ----------------
+
+  AppUser _userOnly(dynamic response) {
+    final userData = _responseData(response)['user'];
+    if (userData is! Map) throw Exception('Informations utilisateur manquantes.');
+    return AppUser.fromJson(Map<String, dynamic>.from(userData));
+  }
+
+  /// Change name (and company name for recruiters).
+  Future<AppUser> updateAccount({
+    required String fullName,
+    String? companyName,
+  }) async {
+    final response = await dio.patch(
+      '/account/me',
+      data: {'fullName': fullName, 'companyName': ?companyName},
+    );
+    return _userOnly(response.data);
+  }
+
+  /// The server returns a new token (other devices are logged out).
+  Future<AppUser> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    final response = await dio.patch(
+      '/account/password',
+      data: {'currentPassword': currentPassword, 'newPassword': newPassword},
+    );
+    return _handleAuthResponse(response.data);
+  }
+
+  /// Deletes the account and all its data, then forgets the token.
+  Future<void> deleteAccount(String password) async {
+    await dio.delete('/account/me', data: {'password': password});
+    await storage.clear();
+  }
+
+  // ---------------- Forgot password ----------------
+
+  /// Step 1: the server emails a 6-digit code.
+  Future<String> forgotPassword(String email) async {
+    final response = await dio.post(
+      '/auth/forgot-password',
+      data: {'email': email},
+    );
+    return _responseData(response.data)['message']?.toString() ??
+        'Code sent if the account exists.';
+  }
+
+  /// Step 2: new password with the code -> logged in.
+  Future<AppUser> resetPassword({
+    required String email,
+    required String code,
+    required String password,
+  }) async {
+    final response = await dio.post(
+      '/auth/reset-password',
+      data: {'email': email, 'code': code, 'password': password},
+    );
+    return _handleAuthResponse(response.data);
+  }
 }

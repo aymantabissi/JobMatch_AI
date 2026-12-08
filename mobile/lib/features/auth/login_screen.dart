@@ -103,7 +103,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   return null;
                 },
               ),
-              const SizedBox(height: 28),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: () {
+                    ref.read(authProvider.notifier).clearError();
+                    context.go('/forgot-password');
+                  },
+                  child: const Text('Forgot password?'),
+                ),
+              ),
+              const SizedBox(height: 12),
               LoadingButton(
                 label: 'Sign in',
                 loading: loading,

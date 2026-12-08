@@ -8,6 +8,8 @@ import '../providers/auth_provider.dart';
 import '../widgets/app_logo.dart';
 import '../features/notifications/notifications_page.dart';
 import '../features/onboarding/landing_page.dart';
+import '../features/account/account_settings_page.dart';
+import '../features/auth/forgot_password_page.dart';
 import '../features/auth/login_screen.dart';
 import '../features/auth/register_screen.dart';
 import '../features/candidate/candidate_home_page.dart';
@@ -26,6 +28,7 @@ final publicRoutes = [
   '/jobs', // browse jobs without an account
   '/login',
   '/register',
+  '/forgot-password',
 ];
 
 String homeForRole(String role) {
@@ -164,7 +167,16 @@ final routerProvider = Provider<GoRouter>((ref) {
         ],
       ),
 
+      GoRoute(
+        path: '/forgot-password',
+        builder: (context, state) => const ForgotPasswordPage(),
+      ),
+
       // Candidates and recruiters (needs to be logged in)
+      GoRoute(
+        path: '/account',
+        builder: (context, state) => const AccountSettingsPage(),
+      ),
       GoRoute(
         path: '/notifications',
         builder: (context, state) => const NotificationsPage(),

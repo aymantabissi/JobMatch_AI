@@ -37,13 +37,12 @@ class UserDropdown extends ConsumerWidget {
             await ref.read(authProvider.notifier).logout();
             showToast(messenger, 'Logged out', type: ToastType.info);
           case 'profile':
-            if (role == 'candidate') {
-              context.go('/candidate/profile');
-            } else {
-              showToast(messenger, 'Profile: coming soon');
-            }
+            // Candidates: profile tab. Recruiters: name + company (settings)
+            role == 'candidate'
+                ? context.go('/candidate/profile')
+                : context.push('/account');
           case 'settings':
-            showToast(messenger, 'Settings: coming soon');
+            context.push('/account');
         }
       },
       itemBuilder: (context) => [
@@ -188,9 +187,12 @@ class _MenuRow extends StatelessWidget {
       children: [
         Icon(icon, size: 20, color: color),
         const SizedBox(width: 12),
-        Text(
-          label,
-          style: TextStyle(color: color, fontWeight: FontWeight.w600),
+        Flexible(
+          child: Text(
+            label,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: color, fontWeight: FontWeight.w600),
+          ),
         ),
       ],
     );

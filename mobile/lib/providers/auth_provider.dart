@@ -136,4 +136,19 @@ class AuthNotifier extends Notifier<AuthState> {
 
     state = const AuthState();
   }
+
+  /// Account settings changed the name / company.
+  void updateUser(AppUser user) {
+    state = state.copyWith(user: user);
+  }
+
+  /// After a password reset the server logs the user in.
+  void signedIn(AppUser user) {
+    state = AuthState(user: user);
+  }
+
+  /// Account deleted (token already removed by the repository).
+  void signedOut() {
+    state = const AuthState();
+  }
 }
