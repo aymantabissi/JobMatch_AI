@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field
 from app.services.cv_parser import extract_lines
 from app.services.matching_engine import has_enough_profile, match_jobs
 from app.services.profile_extractor import extract_profile
+from app.services.recommendation_engine import recommend
 
 MAX_CV_SIZE = 5 * 1024 * 1024  # 5 MB, same limit as the backend
 
@@ -66,6 +67,8 @@ class CandidateIn(BaseModel):
 class JobIn(BaseModel):
     id: str
     title: str = ""
+    company: str = ""
+    postedDaysAgo: int = 0
     description: str = ""
     requirements: list[str] = []
     skills: list[str] = []
@@ -89,3 +92,25 @@ def match(request: MatchRequest):
 
     jobs = [job.model_dump() for job in request.jobs]
     return {"enoughProfile": True, "results": match_jobs(candidate, jobs)}
+
+
+# ---------------------------------------------------------------------------
+# Recommendations
+# ---------------------------------------------------------------------------
+
+class RecommendRequest(BaseModel):
+    candidate: CandidateIn
+    jobs: list[JobIn] = Field(default_factory=list, max_length=500)
+    limit: int = Field(default=10, ge=1, le=50)
+
+
+@app.post("/recommend")
+def recommendations(request: RecommendRequest):
+    """Top jobs for this candidate, each with a short reason."""
+    candidate = request.candidate.model_dump()
+
+    if not has_enough_profile(candidate):
+        return {"enoughProfile": False, "results": []}
+
+    jobs = [job.model_dump() for job in request.jobs]
+    return {"enoughProfile": True, "results": recommend(candidate, jobs, request.limit)}
