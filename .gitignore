@@ -24,3 +24,6 @@ backend/uploads/
 
 # Android build output
 mobile/android/build/
+
+# Flutter SDK downloaded by the Vercel build (never commit it)
+mobile/flutter/
