@@ -28,6 +28,13 @@ exports.protect = async (req, res, next) => {
       });
     }
 
+    // Password changed after this token was created: log in again
+    if (user.tokenIsOutdated(decoded.iat)) {
+      return res.status(401).json({
+        message: 'Session expirée, reconnectez-vous',
+      });
+    }
+
     req.user = user;
 
     next();
@@ -61,7 +68,7 @@ exports.optionalAuth = async (req, res, next) => {
     if (header && header.startsWith('Bearer ')) {
       const decoded = jwt.verify(header.split(' ')[1], process.env.JWT_SECRET);
       const user = await User.findById(decoded.id);
-      if (user) req.user = user;
+      if (user && !user.tokenIsOutdated(decoded.iat)) req.user = user;
     }
   } catch (error) {
     // invalid / expired token: continue as a visitor
