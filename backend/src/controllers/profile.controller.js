@@ -1,10 +1,10 @@
-const fs = require('fs');
-const { parseCvFile, AiServiceError } = require('../utils/aiService');
+const { parseCvBuffer, AiServiceError } = require('../utils/aiService');
 
 const CandidateProfile = require('../models/CandidateProfile');
 const { formatProfile } = require('../utils/formatters');
 const {
-  cvPath,
+  openCvStream,
+  readCvBuffer,
   deleteCvIfUnused,
   createCvLink,
   verifyCvLink,
@@ -155,8 +155,8 @@ exports.downloadCv = async (req, res) => {
     return res.status(401).json({ message: 'Lien invalide ou expiré' });
   }
 
-  const filePath = cvPath(link.file);
-  if (!fs.existsSync(filePath)) {
+  const stream = await openCvStream(link.file).catch(() => null);
+  if (!stream) {
     return res.status(404).json({ message: 'Fichier introuvable' });
   }
 
@@ -164,7 +164,8 @@ exports.downloadCv = async (req, res) => {
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `inline; filename="${safeName}"`);
   res.setHeader('Cache-Control', 'private, no-store');
-  res.sendFile(filePath);
+  stream.on('error', () => res.destroy());
+  stream.pipe(res);
 };
 // POST /api/profile/me/cv/parse
 // Reads my CV with the ai-service and returns suggestions (nothing is saved:
@@ -178,10 +179,11 @@ exports.parseMyCv = async (req, res) => {
         .json({ message: "Aucun CV. Ajoutez d'abord un CV à votre profil." });
     }
 
-    const found = await parseCvFile(
-      cvPath(profile.cv.fileName),
-      profile.cv.originalName
-    );
+    const pdf = await readCvBuffer(profile.cv.fileName);
+    if (!pdf) {
+      return res.status(404).json({ message: 'Fichier CV introuvable' });
+    }
+    const found = await parseCvBuffer(pdf, profile.cv.originalName);
 
     // Same cleaning as a normal profile update (lengths, duplicates…)
     res.json({ suggestions: sanitize(found) });

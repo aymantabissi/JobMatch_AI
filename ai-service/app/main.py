@@ -1,4 +1,7 @@
-from fastapi import FastAPI, File, HTTPException, UploadFile
+import os
+import secrets
+
+from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
 from app.services.cv_parser import extract_lines
@@ -11,12 +14,22 @@ MAX_CV_SIZE = 5 * 1024 * 1024  # 5 MB, same limit as the backend
 app = FastAPI(title="JobMatch AI Service")
 
 
+def require_api_key(x_api_key: str | None = Header(default=None)):
+    """In production (AI_SERVICE_KEY set) only the backend may call us."""
+    expected = os.environ.get("AI_SERVICE_KEY")
+    if expected and not (x_api_key and secrets.compare_digest(x_api_key, expected)):
+        raise HTTPException(401, "Invalid API key")
+
+
+protected = [Depends(require_api_key)]
+
+
 @app.get("/health")
 def health_check():
     return {"status": "ok", "service": "JobMatch AI"}
 
 
-@app.post("/parse-cv")
+@app.post("/parse-cv", dependencies=protected)
 def parse_cv(file: UploadFile = File(...)):
     """Read a PDF CV and return the profile fields found in it."""
     data = file.file.read(MAX_CV_SIZE + 1)
@@ -81,7 +94,7 @@ class MatchRequest(BaseModel):
     jobs: list[JobIn] = Field(default_factory=list, max_length=300)
 
 
-@app.post("/match")
+@app.post("/match", dependencies=protected)
 def match(request: MatchRequest):
     """Match score (0-100) of each job for this candidate, with the reasons."""
     candidate = request.candidate.model_dump()
@@ -104,7 +117,7 @@ class RecommendRequest(BaseModel):
     limit: int = Field(default=10, ge=1, le=50)
 
 
-@app.post("/recommend")
+@app.post("/recommend", dependencies=protected)
 def recommendations(request: RecommendRequest):
     """Top jobs for this candidate, each with a short reason."""
     candidate = request.candidate.model_dump()

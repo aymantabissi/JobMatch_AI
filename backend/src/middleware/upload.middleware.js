@@ -1,19 +1,12 @@
-const crypto = require('crypto');
 const multer = require('multer');
 
-const { CV_DIR, deleteCvFile } = require('../utils/cvFiles');
+const { saveCv } = require('../utils/cvFiles');
 
 const MAX_CV_SIZE = 5 * 1024 * 1024; // 5 MB
 
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, CV_DIR),
-  // Random name: the original name is never used on disk
-  filename: (req, file, cb) =>
-    cb(null, `${crypto.randomBytes(16).toString('hex')}.pdf`),
-});
-
+// Kept in memory (max 5 MB), checked, then stored in MongoDB (GridFS)
 const uploadCv = multer({
-  storage,
+  storage: multer.memoryStorage(),
   limits: { fileSize: MAX_CV_SIZE, files: 1 },
   fileFilter: (req, file, cb) => {
     const isPdf =
@@ -25,8 +18,9 @@ const uploadCv = multer({
 }).single('cv');
 
 /**
- * Wraps multer so errors become clean JSON messages, and checks that the
- * file really is a PDF (magic bytes "%PDF").
+ * Wraps multer so errors become clean JSON messages, checks that the file
+ * really is a PDF (magic bytes "%PDF"), then stores it.
+ * After this middleware: req.file.filename = random name of the stored CV.
  */
 const handleCvUpload = (req, res, next) => {
   uploadCv(req, res, async (err) => {
@@ -44,16 +38,15 @@ const handleCvUpload = (req, res, next) => {
       return res.status(400).json({ message: 'Aucun fichier reçu (champ "cv")' });
     }
 
-    try {
-      const fd = await require('fs').promises.open(req.file.path, 'r');
-      const { buffer } = await fd.read(Buffer.alloc(4), 0, 4, 0);
-      await fd.close();
+    if (req.file.buffer.subarray(0, 4).toString('latin1') !== '%PDF') {
+      return res.status(400).json({ message: "Ce fichier n'est pas un PDF valide" });
+    }
 
-      if (buffer.toString('latin1') !== '%PDF') {
-        await deleteCvFile(req.file.filename);
-        return res.status(400).json({ message: "Ce fichier n'est pas un PDF valide" });
-      }
+    try {
+      req.file.filename = await saveCv(req.file.buffer);
+      req.file.buffer = null; // free the memory
     } catch (e) {
+      console.error('Save CV error:', e);
       return res.status(500).json({ message: 'Erreur serveur' });
     }
 

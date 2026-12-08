@@ -1,5 +1,3 @@
-const fs = require('fs');
-
 // Read at call time (not at load time) so .env / tests can change it
 const aiUrl = () => process.env.AI_SERVICE_URL || 'http://127.0.0.1:8000';
 const TIMEOUT_MS = 20000; // 20 s max for the CV analysis
@@ -13,13 +11,18 @@ class AiServiceError extends Error {
   }
 }
 
+// Shared secret between the backend and the ai-service (production):
+// the ai-service is on the internet, only the backend may call it.
+const aiHeaders = (extra = {}) =>
+  process.env.AI_SERVICE_KEY
+    ? { ...extra, 'X-Api-Key': process.env.AI_SERVICE_KEY }
+    : extra;
+
 /**
- * Sends a CV (PDF on disk) to the ai-service and returns the profile
+ * Sends a CV (PDF bytes) to the ai-service and returns the profile
  * fields it found: { headline, phone, location, about, skills, ... }.
  */
-async function parseCvFile(filePath, fileName = 'cv.pdf') {
-  const buffer = await fs.promises.readFile(filePath);
-
+async function parseCvBuffer(buffer, fileName = 'cv.pdf') {
   const form = new FormData();
   form.append('file', new Blob([buffer], { type: 'application/pdf' }), fileName);
 
@@ -27,6 +30,7 @@ async function parseCvFile(filePath, fileName = 'cv.pdf') {
   try {
     response = await fetch(`${aiUrl()}/parse-cv`, {
       method: 'POST',
+      headers: aiHeaders(),
       body: form,
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
@@ -55,7 +59,7 @@ async function matchJobs(candidate, jobs) {
   try {
     response = await fetch(`${aiUrl()}/match`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: aiHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ candidate, jobs }),
       signal: AbortSignal.timeout(MATCH_TIMEOUT_MS),
     });
@@ -83,7 +87,7 @@ async function recommendJobs(candidate, jobs, limit = 10) {
   try {
     response = await fetch(`${aiUrl()}/recommend`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: aiHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ candidate, jobs, limit }),
       signal: AbortSignal.timeout(MATCH_TIMEOUT_MS),
     });
@@ -101,4 +105,4 @@ async function recommendJobs(candidate, jobs, limit = 10) {
   };
 }
 
-module.exports = { parseCvFile, matchJobs, recommendJobs, AiServiceError };
+module.exports = { parseCvBuffer, matchJobs, recommendJobs, AiServiceError };
