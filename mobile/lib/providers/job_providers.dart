@@ -4,6 +4,7 @@ import '../data/application_repository.dart';
 import '../data/job_repository.dart';
 import '../models/application.dart';
 import '../models/job.dart';
+import '../models/recommendation.dart';
 
 /// Search query sent to GET /api/jobs
 typedef JobQuery = ({String what, String where});
@@ -14,6 +15,12 @@ final jobSearchProvider =
   return ref
       .read(jobRepositoryProvider)
       .search(what: query.what, where: query.where);
+});
+
+/// Candidate: "Recommended for you".
+final recommendationsProvider =
+    FutureProvider.autoDispose<RecommendationsResult>((ref) {
+  return ref.read(jobRepositoryProvider).recommendations();
 });
 
 /// Candidate: my applications.

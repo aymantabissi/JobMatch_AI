@@ -14,6 +14,7 @@ import '../../widgets/app_shell.dart';
 import '../../widgets/application_widgets.dart';
 import '../../widgets/job_search_bar.dart';
 import '../../widgets/job_widgets.dart';
+import '../../widgets/recommendations_section.dart';
 import 'candidate_nav.dart';
 import 'job_actions.dart';
 import 'job_details_page.dart';
@@ -136,8 +137,21 @@ class _CandidateHomePageState extends ConsumerState<CandidateHomePage> {
       }),
     );
 
+    // Recommendations: logged-in candidate, not while searching
+    final showRecommendations = loggedIn && _what.isEmpty && _where.isEmpty;
+
     final listHeader = <Widget>[
       if (!desktop) ...[search, const SizedBox(height: 20)],
+      if (showRecommendations)
+        RecommendationsSection(
+          onOpen: (job) {
+            final inList = results.any((j) => j.id == job.id);
+            // Desktop: show it in the side panel if it is in the list
+            desktop && inList
+                ? setState(() => _selectedId = job.id)
+                : JobDetailsPage.open(context, job);
+          },
+        ),
       Text(
         !loggedIn
             ? 'Browse jobs'
@@ -214,7 +228,10 @@ class _CandidateHomePageState extends ConsumerState<CandidateHomePage> {
 
     final list = RefreshIndicator(
       onRefresh: () {
-        if (loggedIn) ref.invalidate(myApplicationsProvider);
+        if (loggedIn) {
+          ref.invalidate(myApplicationsProvider);
+          ref.invalidate(recommendationsProvider);
+        }
         return ref.refresh(jobSearchProvider(_query).future);
       },
       child: ListView(

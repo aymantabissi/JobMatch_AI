@@ -127,6 +127,7 @@ class _ProfileFormState extends ConsumerState<_ProfileForm> {
       ref.invalidate(myProfileProvider);
       // New skills -> new match scores on the job list
       ref.invalidate(jobSearchProvider);
+      ref.invalidate(recommendationsProvider);
       setState(() {
         _skills = List.of(saved.skills); // server cleans duplicates
         _experience = List.of(saved.experience);

@@ -75,6 +75,7 @@ class _ApplyFormState extends ConsumerState<_ApplyForm> {
       // Refresh "Applied" badges, applicant counts and the Applications tab
       ref.invalidate(myApplicationsProvider);
       ref.invalidate(jobSearchProvider);
+      ref.invalidate(recommendationsProvider);
 
       navigator.pop(true);
       showToast(

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/dio_client.dart';
 import '../models/job.dart';
+import '../models/recommendation.dart';
 
 final jobRepositoryProvider = Provider<JobRepository>((ref) {
   return JobRepository(ref.read(dioProvider));
@@ -47,6 +48,27 @@ class JobRepository {
     return JobSearchResult(
       _jobs(data),
       data is Map ? data['matching']?.toString() : null,
+    );
+  }
+
+  /// Candidate: "Recommended for you" (best matches not applied to yet).
+  Future<RecommendationsResult> recommendations({int limit = 10}) async {
+    final response = await dio.get(
+      '/recommendations',
+      queryParameters: {'limit': limit},
+    );
+    final data = response.data is Map ? response.data as Map : const {};
+    final list = data['recommendations'];
+
+    return RecommendationsResult(
+      list is List
+          ? list
+              .whereType<Map>()
+              .where((e) => e['job'] is Map)
+              .map((e) => Recommendation.fromJson(Map<String, dynamic>.from(e)))
+              .toList()
+          : const [],
+      data['matching']?.toString(),
     );
   }
 

@@ -15,6 +15,7 @@ import 'package:mobile/models/app_notification.dart';
 import 'package:mobile/models/app_user.dart';
 import 'package:mobile/models/application.dart';
 import 'package:mobile/models/job.dart';
+import 'package:mobile/models/recommendation.dart';
 import 'package:mobile/models/saved_job.dart';
 import 'package:mobile/providers/notifications_provider.dart';
 import 'package:mobile/widgets/job_widgets.dart';
@@ -40,6 +41,25 @@ class _FakeJobRepository implements JobRepository {
   @override
   Future<JobSearchResult> search({String what = '', String where = ''}) async =>
       JobSearchResult(sampleJobs.where((j) => j.active).toList(), matching);
+
+  /// AI picks: Machine Learning Engineer + Backend Engineer
+  @override
+  Future<RecommendationsResult> recommendations({int limit = 10}) async =>
+      RecommendationsResult(
+        matching == 'ok'
+            ? [
+                Recommendation(
+                  job: sampleJobs.firstWhere((j) => j.id == '5'),
+                  reason: 'You have 3 of 4 skills (Python, NLP) · Remote',
+                ),
+                Recommendation(
+                  job: sampleJobs.firstWhere((j) => j.id == '2'),
+                  reason: 'You have 2 of 3 skills (Node.js, MongoDB)',
+                ),
+              ]
+            : const [],
+        matching,
+      );
 
   @override
   Future<List<Job>> myJobs() async => sampleJobs;
@@ -447,6 +467,37 @@ void main() {
         (tester) async {
       await _pumpApp(tester, size, _recruiter);
       expect(find.byTooltip('Notifications (2 unread)'), findsOneWidget);
+    });
+
+    testWidgets('[$name] candidate: "Recommended for you" section',
+        (tester) async {
+      await _pumpApp(tester, size, _candidate);
+
+      expect(find.text('Recommended for you'), findsOneWidget);
+      expect(
+        find.text('You have 3 of 4 skills (Python, NLP) · Remote'),
+        findsOneWidget,
+      );
+
+      await tester.tap(
+        find.text('You have 3 of 4 skills (Python, NLP) · Remote'),
+      );
+      await tester.pumpAndSettle();
+
+      if (size.width < 1024) {
+        // Mobile / tablet: details page
+        expect(find.widgetWithText(AppBar, 'Job details'), findsOneWidget);
+      }
+      expect(find.text('Machine Learning Engineer'), findsWidgets);
+      expect(find.text('Your AI match'), findsOneWidget);
+    });
+
+    testWidgets('[$name] no recommendations while searching or for visitors',
+        (tester) async {
+      await _pumpApp(tester, size);
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Find jobs'));
+      await tester.pumpAndSettle();
+      expect(find.text('Recommended for you'), findsNothing);
     });
 
     testWidgets('[$name] candidate: "Easy apply" filter hides imported jobs',

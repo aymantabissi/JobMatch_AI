@@ -265,6 +265,7 @@ class _ApplicationDetailsState extends ConsumerState<_ApplicationDetails> {
       ref.invalidate(myApplicationsProvider);
       ref.invalidate(applicationDetailProvider(app.id));
       ref.invalidate(jobSearchProvider);
+      ref.invalidate(recommendationsProvider);
       navigator.pop();
       showToast(messenger, 'Application withdrawn', type: ToastType.info);
     } catch (e) {
