@@ -98,7 +98,22 @@ async function recommendForUser(userId, jobs, limit = 10) {
   }
 }
 
+/** Computes and stores the match score of one application. */
+async function saveMatchScore(application, job) {
+  const candidateId = application.candidate?._id ?? application.candidate;
+  const { status, byJobId } = await scoreJobsForUser(candidateId, [job]);
+  const result = byJobId.get(String(job._id));
+  if (status !== 'ok' || !result) return false;
+
+  application.matchScore = result.score;
+  application.matchedSkills = result.matchedSkills || [];
+  application.missingSkills = result.missingSkills || [];
+  await application.save();
+  return true;
+}
+
 module.exports = {
+  saveMatchScore,
   scoreJobsForUser,
   recommendForUser,
   matchFields,

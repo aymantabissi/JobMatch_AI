@@ -7,7 +7,8 @@ const {
   isValidId,
 } = require('../utils/formatters');
 const { createCvLink, deleteCvIfUnused } = require('../utils/cvFiles');
-const { scoreJobsForUser } = require('../utils/matching');
+const { saveMatchScore } = require('../utils/matching');
+const { formatApplicantList } = require('../utils/applicants');
 const {
   notifyStatusChange,
   notifyNewApplication,
@@ -21,20 +22,6 @@ const {
 
 const notFound = (res) =>
   res.status(404).json({ message: 'Candidature introuvable' });
-
-/** Computes and stores the match score of one application. */
-async function saveMatchScore(application, job) {
-  const candidateId = application.candidate?._id ?? application.candidate;
-  const { status, byJobId } = await scoreJobsForUser(candidateId, [job]);
-  const result = byJobId.get(String(job._id));
-  if (status !== 'ok' || !result) return false;
-
-  application.matchScore = result.score;
-  application.matchedSkills = result.matchedSkills || [];
-  application.missingSkills = result.missingSkills || [];
-  await application.save();
-  return true;
-}
 
 // POST /api/jobs/:id/apply  (candidate)
 exports.applyToJob = async (req, res) => {
@@ -291,38 +278,8 @@ exports.jobApplications = async (req, res) => {
       .sort({ matchScore: -1, createdAt: -1 })
       .populate('candidate', 'fullName email');
 
-    // Applications sent before matching existed (or while the ai-service was
-    // down) have no score yet: compute up to 20 of them now
-    const missing = applications.filter((a) => a.matchScore == null).slice(0, 20);
-    let computed = false;
-    for (const app of missing) {
-      if (await saveMatchScore(app, job)) computed = true;
-      else break; // ai-service unavailable: don't retry the others now
-    }
-    if (computed) {
-      // Best matches first
-      applications.sort(
-        (a, b) =>
-          (b.matchScore ?? -1) - (a.matchScore ?? -1) || b.createdAt - a.createdAt
-      );
-    }
-
-    // Add headline + skills of each candidate (one query for all)
-    const profiles = await CandidateProfile.find({
-      user: { $in: applications.map((a) => a.candidate?._id).filter(Boolean) },
-    }).select('user headline location skills');
-    const byUser = new Map(profiles.map((p) => [p.user.toString(), p]));
-
     res.json({
-      applications: applications.map((a) => {
-        const p = byUser.get(a.candidate?._id?.toString());
-        return {
-          ...formatApplication(a),
-          candidateProfile: p
-            ? { headline: p.headline, location: p.location, skills: p.skills }
-            : null,
-        };
-      }),
+      applications: await formatApplicantList(applications, () => job),
     });
   } catch (error) {
     console.error('Job applications error:', error);

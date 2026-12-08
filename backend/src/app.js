@@ -12,6 +12,7 @@ const fileRoutes = require('./routes/file.routes');
 const savedJobRoutes = require('./routes/savedJob.routes');
 const notificationRoutes = require('./routes/notification.routes');
 const recommendationRoutes = require('./routes/recommendation.routes');
+const recruiterRoutes = require('./routes/recruiter.routes');
 
 const app = express();
 
@@ -29,6 +30,7 @@ app.use('/api/files', fileRoutes);
 app.use('/api/saved-jobs', savedJobRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/recommendations', recommendationRoutes);
+app.use('/api/recruiter', recruiterRoutes);
 
 app.use((req, res) => {
   res.status(404).json({ message: 'Route not found' });
