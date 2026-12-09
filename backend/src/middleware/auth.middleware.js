@@ -2,6 +2,8 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 
+const ALLOWED_BEFORE_VERIFICATION = ['/api/auth/', '/api/account/'];
+
 // Protect routes using JWT
 exports.protect = async (req, res, next) => {
   try {
@@ -20,6 +22,11 @@ exports.protect = async (req, res, next) => {
       process.env.JWT_SECRET
     );
 
+    // Special-purpose tokens (2FA step, CV links) are NOT sessions
+    if (decoded.purpose) {
+      return res.status(401).json({ message: 'Token invalide ou expiré' });
+    }
+
     const user = await User.findById(decoded.id);
 
     if (!user) {
@@ -32,6 +39,18 @@ exports.protect = async (req, res, next) => {
     if (user.tokenIsOutdated(decoded.iat)) {
       return res.status(401).json({
         message: 'Session expirée, reconnectez-vous',
+      });
+    }
+
+    // Email not verified yet: only the auth / account routes are allowed
+    // (verify the code, resend it, change settings, delete the account)
+    if (
+      user.emailVerified === false &&
+      !ALLOWED_BEFORE_VERIFICATION.some((p) => req.originalUrl.startsWith(p))
+    ) {
+      return res.status(403).json({
+        code: 'EMAIL_NOT_VERIFIED',
+        message: 'Vérifiez votre adresse email pour continuer',
       });
     }
 
@@ -67,8 +86,12 @@ exports.optionalAuth = async (req, res, next) => {
     const header = req.headers.authorization;
     if (header && header.startsWith('Bearer ')) {
       const decoded = jwt.verify(header.split(' ')[1], process.env.JWT_SECRET);
-      const user = await User.findById(decoded.id);
-      if (user && !user.tokenIsOutdated(decoded.iat)) req.user = user;
+      // Special-purpose tokens (2FA step, CV links) are not sessions
+      const user = decoded.purpose ? null : await User.findById(decoded.id);
+      // Unverified accounts browse like visitors
+      if (user && !user.tokenIsOutdated(decoded.iat) && user.emailVerified !== false) {
+        req.user = user;
+      }
     }
   } catch (error) {
     // invalid / expired token: continue as a visitor

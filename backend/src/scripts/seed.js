@@ -124,10 +124,10 @@ async function removeDemoData() {
 async function seed() {
   const users = {};
   for (const r of RECRUITERS) {
-    users[r.key] = await User.create({ ...r, role: 'recruiter', password: PASSWORD });
+    users[r.key] = await User.create({ ...r, role: 'recruiter', password: PASSWORD, emailVerified: true });
   }
   for (const c of CANDIDATES) {
-    users[c.key] = await User.create({ fullName: c.fullName, email: c.email, role: 'candidate', password: PASSWORD });
+    users[c.key] = await User.create({ fullName: c.fullName, email: c.email, role: 'candidate', password: PASSWORD, emailVerified: true });
     await CandidateProfile.create({ user: users[c.key]._id, ...c.profile });
   }
 

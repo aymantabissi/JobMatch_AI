@@ -10,9 +10,10 @@ import '../../core/validators.dart';
 import '../../data/auth_repository.dart';
 import '../../providers/auth_provider.dart';
 import '../../widgets/app_text_field.dart';
+import 'two_factor_panel.dart';
 
 /// Account settings (candidates and recruiters):
-/// name / company, password, delete account.
+/// name / company, password, 2FA, delete account.
 class AccountSettingsPage extends ConsumerWidget {
   const AccountSettingsPage({super.key});
 
@@ -40,7 +41,13 @@ class AccountSettingsPage extends ConsumerWidget {
                     const SizedBox(height: 16),
                     const _PasswordSection(),
                     const SizedBox(height: 16),
-                    const _DangerSection(),
+                    _Section(
+                      title: 'Two-factor authentication',
+                      subtitle: 'A code from your phone on every sign-in.',
+                      child: TwoFactorPanel(enabled: user.twoFactorEnabled),
+                    ),
+                    const SizedBox(height: 16),
+                    _DangerSection(twoFactorEnabled: user.twoFactorEnabled),
                   ],
                 ),
               ),
@@ -359,21 +366,26 @@ class _PasswordSectionState extends ConsumerState<_PasswordSection> {
 // ---------------------------------------------------------------------------
 
 class _DangerSection extends ConsumerWidget {
-  const _DangerSection();
+  final bool twoFactorEnabled;
+
+  const _DangerSection({required this.twoFactorEnabled});
 
   Future<void> _delete(BuildContext context, WidgetRef ref) async {
     final messenger = ScaffoldMessenger.of(context);
     final router = GoRouter.of(context);
 
-    // The dialog returns the password typed, or null if cancelled
-    final typed = await showDialog<String>(
+    // The dialog returns (password, 2FA code), or null if cancelled
+    final typed = await showDialog<(String, String?)>(
       context: context,
-      builder: (_) => const _DeleteDialog(),
+      builder: (_) => _DeleteDialog(askCode: twoFactorEnabled),
     );
     if (typed == null) return;
+    final (password, code) = typed;
 
     try {
-      await ref.read(authRepositoryProvider).deleteAccount(typed);
+      await ref
+          .read(authRepositoryProvider)
+          .deleteAccount(password, code: code);
       showToast(messenger, 'Your account was deleted', type: ToastType.info);
       // Logged out -> back to the public landing page
       ref.read(authProvider.notifier).signedOut();
@@ -407,7 +419,9 @@ class _DangerSection extends ConsumerWidget {
 
 /// Confirmation dialog: owns its text field (disposed with the dialog).
 class _DeleteDialog extends StatefulWidget {
-  const _DeleteDialog();
+  final bool askCode; // 2FA on: a code is needed too
+
+  const _DeleteDialog({required this.askCode});
 
   @override
   State<_DeleteDialog> createState() => _DeleteDialogState();
@@ -415,10 +429,12 @@ class _DeleteDialog extends StatefulWidget {
 
 class _DeleteDialogState extends State<_DeleteDialog> {
   final _password = TextEditingController();
+  final _code = TextEditingController();
 
   @override
   void dispose() {
     _password.dispose();
+    _code.dispose();
     super.dispose();
   }
 
@@ -441,6 +457,15 @@ class _DeleteDialogState extends State<_DeleteDialog> {
               obscureText: true,
               decoration: const InputDecoration(labelText: 'Your password'),
             ),
+            if (widget.askCode) ...[
+              const SizedBox(height: 12),
+              TextField(
+                controller: _code,
+                decoration: const InputDecoration(
+                  labelText: 'Authenticator code or recovery code',
+                ),
+              ),
+            ],
           ],
         ),
       ),
@@ -450,7 +475,10 @@ class _DeleteDialogState extends State<_DeleteDialog> {
           child: const Text('Cancel'),
         ),
         TextButton(
-          onPressed: () => Navigator.of(context).pop(_password.text),
+          onPressed: () => Navigator.of(context).pop((
+            _password.text,
+            widget.askCode ? _code.text.trim() : null,
+          )),
           style: TextButton.styleFrom(foregroundColor: AppColors.danger),
           child: const Text('Delete forever'),
         ),

@@ -62,8 +62,17 @@ class AuthRepository {
     return user;
   }
 
+  /// Logged in, or (2FA on) the token for the second step.
+  Future<LoginResult> _loginResult(dynamic response) async {
+    final data = _responseData(response);
+    if (data['twoFactorRequired'] == true) {
+      return LoginResult.needsTwoFactor(data['twoFactorToken'].toString());
+    }
+    return LoginResult.loggedIn(await _handleAuthResponse(response));
+  }
+
   // LOGIN
-  Future<AppUser> login(
+  Future<LoginResult> login(
     String email,
     String password,
   ) async {
@@ -75,6 +84,15 @@ class AuthRepository {
       },
     );
 
+    return _loginResult(response.data);
+  }
+
+  /// Second login step: authenticator code or recovery code.
+  Future<AppUser> loginTwoFactor(String twoFactorToken, String code) async {
+    final response = await dio.post(
+      '/auth/login/2fa',
+      data: {'twoFactorToken': twoFactorToken, 'code': code},
+    );
     return _handleAuthResponse(response.data);
   }
 
@@ -172,8 +190,11 @@ class AuthRepository {
   }
 
   /// Deletes the account and all its data, then forgets the token.
-  Future<void> deleteAccount(String password) async {
-    await dio.delete('/account/me', data: {'password': password});
+  Future<void> deleteAccount(String password, {String? code}) async {
+    await dio.delete(
+      '/account/me',
+      data: {'password': password, 'code': ?code},
+    );
     await storage.clear();
   }
 
@@ -189,8 +210,8 @@ class AuthRepository {
         'Code sent if the account exists.';
   }
 
-  /// Step 2: new password with the code -> logged in.
-  Future<AppUser> resetPassword({
+  /// Step 2: new password with the code -> logged in (or 2FA step).
+  Future<LoginResult> resetPassword({
     required String email,
     required String code,
     required String password,
@@ -199,6 +220,55 @@ class AuthRepository {
       '/auth/reset-password',
       data: {'email': email, 'code': code, 'password': password},
     );
-    return _handleAuthResponse(response.data);
+    return _loginResult(response.data);
+  }
+
+  // ---------------- Email verification ----------------
+
+  Future<AppUser> verifyEmail(String code) async {
+    final response = await dio.post('/auth/verify-email', data: {'code': code});
+    return _userOnly(response.data);
+  }
+
+  Future<void> resendVerification() => dio.post('/auth/resend-verification');
+
+  // ---------------- Two-factor authentication ----------------
+
+  Future<TwoFactorSetup> setupTwoFactor() async {
+    final data = _responseData((await dio.post('/account/2fa/setup')).data);
+    return TwoFactorSetup(
+      secret: data['secret'].toString(),
+      otpauthUrl: data['otpauthUrl'].toString(),
+    );
+  }
+
+  /// Returns the updated user and the recovery codes (shown once).
+  Future<(AppUser, List<String>)> enableTwoFactor(String code) async {
+    final response = await dio.post('/account/2fa/enable', data: {'code': code});
+    return (_userOnly(response.data), _codes(response.data));
+  }
+
+  Future<AppUser> disableTwoFactor({
+    required String password,
+    required String code,
+  }) async {
+    final response = await dio.post(
+      '/account/2fa/disable',
+      data: {'password': password, 'code': code},
+    );
+    return _userOnly(response.data);
+  }
+
+  Future<List<String>> regenerateRecoveryCodes(String code) async {
+    final response = await dio.post(
+      '/account/2fa/recovery-codes',
+      data: {'code': code},
+    );
+    return _codes(response.data);
+  }
+
+  List<String> _codes(dynamic response) {
+    final list = _responseData(response)['recoveryCodes'];
+    return list is List ? list.map((e) => e.toString()).toList() : const [];
   }
 }

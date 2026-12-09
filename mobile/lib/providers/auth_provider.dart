@@ -11,11 +11,15 @@ class AuthState {
   final bool loading;
   final String? error;
 
+  /// Password accepted, waiting for the authenticator code (2FA).
+  final String? pendingTwoFactorToken;
+
   const AuthState({
     this.user,
     this.initializing = false,
     this.loading = false,
     this.error,
+    this.pendingTwoFactorToken,
   });
 
   AuthState copyWith({
@@ -31,6 +35,7 @@ class AuthState {
       initializing: initializing ?? this.initializing,
       loading: loading ?? this.loading,
       error: clearError ? null : (error ?? this.error),
+      pendingTwoFactorToken: pendingTwoFactorToken,
     );
   }
 }
@@ -73,9 +78,14 @@ class AuthNotifier extends Notifier<AuthState> {
     );
 
     try {
-      final user = await _repo.login(email, password);
+      final result = await _repo.login(email, password);
 
-      state = AuthState(user: user);
+      if (result.needsTwoFactor) {
+        // Router opens the "enter your code" page
+        state = AuthState(pendingTwoFactorToken: result.twoFactorToken);
+      } else {
+        state = AuthState(user: result.user);
+      }
 
       return true;
     } catch (e) {
@@ -145,6 +155,35 @@ class AuthNotifier extends Notifier<AuthState> {
   /// After a password reset the server logs the user in.
   void signedIn(AppUser user) {
     state = AuthState(user: user);
+  }
+
+  /// Login / reset gave a 2FA step instead of a session.
+  void needsTwoFactor(String token) {
+    state = AuthState(pendingTwoFactorToken: token);
+  }
+
+  /// Second login step. Returns true when logged in.
+  Future<bool> completeTwoFactor(String code) async {
+    final token = state.pendingTwoFactorToken;
+    if (token == null) return false;
+
+    state = state.copyWith(loading: true, clearError: true);
+    try {
+      final user = await _repo.loginTwoFactor(token, code);
+      state = AuthState(user: user);
+      return true;
+    } catch (e) {
+      state = AuthState(
+        pendingTwoFactorToken: token,
+        error: apiError(e),
+      );
+      return false;
+    }
+  }
+
+  /// Leave the 2FA step (back to the login form).
+  void cancelTwoFactor() {
+    state = const AuthState();
   }
 
   /// Account deleted (token already removed by the repository).

@@ -43,6 +43,19 @@ const userSchema = new mongoose.Schema(
     resetCodeHash: { type: String, select: false, default: null },
     resetCodeExpires: { type: Date, select: false, default: null },
     resetAttempts: { type: Number, select: false, default: 0 },
+
+    // Email verification after sign-up (6-digit code by email)
+    emailVerified: { type: Boolean, default: false },
+    verifyCodeHash: { type: String, select: false, default: null },
+    verifyCodeExpires: { type: Date, select: false, default: null },
+    verifyAttempts: { type: Number, select: false, default: 0 },
+
+    // Two-factor authentication (authenticator app, TOTP)
+    twoFactorEnabled: { type: Boolean, default: false },
+    twoFactorSecret: { type: String, select: false, default: null }, // encrypted
+    twoFactorTempSecret: { type: String, select: false, default: null }, // during setup
+    twoFactorRecoveryCodes: { type: [String], select: false, default: [] }, // hashed
+    twoFactorLastStep: { type: Number, select: false, default: -1 }, // anti replay
   },
   {
     timestamps: true,

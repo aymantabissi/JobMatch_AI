@@ -58,8 +58,8 @@ class _FakeAuthRepository implements AuthRepository {
   }
 
   @override
-  Future<void> deleteAccount(String password) async =>
-      calls.add('delete:$password');
+  Future<void> deleteAccount(String password, {String? code}) async =>
+      calls.add(code == null ? 'delete:$password' : 'delete:$password:$code');
 
   @override
   Future<String> forgotPassword(String email) async {
@@ -68,13 +68,63 @@ class _FakeAuthRepository implements AuthRepository {
   }
 
   @override
-  Future<AppUser> resetPassword({
+  Future<LoginResult> resetPassword({
     required String email,
     required String code,
     required String password,
   }) async {
     calls.add('reset:$email:$code:$password');
-    return _candidate;
+    return const LoginResult.loggedIn(_candidate);
+  }
+
+  /// Login: "2fa@…" emails need a second step.
+  @override
+  Future<LoginResult> login(String email, String password) async {
+    calls.add('login:$email');
+    if (email.startsWith('2fa')) {
+      return const LoginResult.needsTwoFactor('challenge-token');
+    }
+    return const LoginResult.loggedIn(_candidate);
+  }
+
+  @override
+  Future<AppUser> loginTwoFactor(String twoFactorToken, String code) async {
+    calls.add('login2fa:$twoFactorToken:$code');
+    if (code != '123456') throw Exception('Invalid code');
+    return _candidate.copyWith(twoFactorEnabled: true);
+  }
+
+  @override
+  Future<AppUser> verifyEmail(String code) async {
+    calls.add('verify:$code');
+    return user!.copyWith(emailVerified: true);
+  }
+
+  @override
+  Future<void> resendVerification() async => calls.add('resend');
+
+  @override
+  Future<TwoFactorSetup> setupTwoFactor() async {
+    calls.add('2fa-setup');
+    return const TwoFactorSetup(
+      secret: 'JBSWY3DPEHPK3PXP',
+      otpauthUrl: 'otpauth://totp/JobMatch%20AI:a%40b.c?secret=JBSWY3DPEHPK3PXP',
+    );
+  }
+
+  @override
+  Future<(AppUser, List<String>)> enableTwoFactor(String code) async {
+    calls.add('2fa-enable:$code');
+    return (user!.copyWith(twoFactorEnabled: true), ['AAAA-1111', 'BBBB-2222']);
+  }
+
+  @override
+  Future<AppUser> disableTwoFactor({
+    required String password,
+    required String code,
+  }) async {
+    calls.add('2fa-disable:$password:$code');
+    return user!.copyWith(twoFactorEnabled: false);
   }
 
   @override
@@ -833,6 +883,91 @@ void main() {
       ]);
       // Logged in -> candidate home
       expect(find.text('Hi Sara, jobs for you'), findsOneWidget);
+    });
+
+    testWidgets('[$name] 2FA login: password, then authenticator code',
+        (tester) async {
+      final fakes = await _pumpApp(tester, size);
+      await tester.tap(find.widgetWithText(TextButton, 'Sign in').first);
+      await tester.pumpAndSettle();
+
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.at(0), '2fa@example.com');
+      await tester.enterText(fields.at(1), 'Passw0rd1');
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Sign in'));
+      await tester.pumpAndSettle();
+
+      // Not logged in yet: the code page is shown
+      expect(find.text('Authentication code'), findsOneWidget);
+      await tester.enterText(find.byType(TextFormField).first, '123456');
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Verify'));
+      await tester.pumpAndSettle();
+
+      expect(fakes.auth.calls, [
+        'login:2fa@example.com',
+        'login2fa:challenge-token:123456',
+      ]);
+      expect(find.text('Hi Sara, jobs for you'), findsOneWidget);
+    });
+
+    testWidgets('[$name] unverified email -> code page -> home',
+        (tester) async {
+      final fakes = await _pumpApp(
+          tester, size, _candidate.copyWith(emailVerified: false));
+
+      // Every page redirects to the verification page
+      expect(find.text('Verification code'), findsOneWidget);
+      expect(find.text('Hi Sara, jobs for you'), findsNothing);
+
+      await tester.enterText(find.byType(TextFormField).first, '654321');
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Verify'));
+      await tester.pumpAndSettle();
+
+      expect(fakes.auth.calls.last, 'verify:654321');
+      expect(find.text('Hi Sara, jobs for you'), findsOneWidget);
+    });
+
+    testWidgets('[$name] account settings: turn on 2FA with a QR code',
+        (tester) async {
+      final fakes = await _pumpApp(tester, size, _candidate);
+      await tester.tap(find.byTooltip('Account menu'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Account settings'));
+      await tester.pumpAndSettle();
+
+      final turnOn = find.text('Turn on 2FA');
+      await tester.ensureVisible(turnOn);
+      await tester.tap(turnOn);
+      await tester.pumpAndSettle();
+
+      // QR code + secret + code field
+      expect(find.text('JBSWY3DPEHPK3PXP'), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('2fa-code')), '123456');
+      await tester.tap(find.text('Turn on'));
+      await tester.pumpAndSettle();
+      expect(fakes.auth.calls.last, '2fa-enable:123456');
+
+      // Recovery codes shown once
+      expect(find.text('AAAA-1111'), findsOneWidget);
+      await tester.tap(find.text('I saved them'));
+      await tester.pumpAndSettle();
+      expect(find.text('Turn off'), findsOneWidget);
+
+      // Deleting the account now also asks for a code
+      await tester.pump(const Duration(seconds: 4)); // toast
+      await tester.pumpAndSettle();
+      final delete = find.text('Delete my account');
+      await tester.ensureVisible(delete);
+      await tester.tap(delete);
+      await tester.pumpAndSettle();
+      final dialogFields = find.descendant(
+          of: find.byType(AlertDialog), matching: find.byType(TextField));
+      expect(dialogFields, findsNWidgets(2));
+      await tester.enterText(dialogFields.at(0), 'Passw0rd1');
+      await tester.enterText(dialogFields.at(1), 'AAAA-1111');
+      await tester.tap(find.text('Delete forever'));
+      await tester.pumpAndSettle();
+      expect(fakes.auth.calls.last, 'delete:Passw0rd1:AAAA-1111');
     });
 
     testWidgets('[$name] account settings: name, password, delete',

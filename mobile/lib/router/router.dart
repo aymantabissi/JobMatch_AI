@@ -12,6 +12,8 @@ import '../features/account/account_settings_page.dart';
 import '../features/auth/forgot_password_page.dart';
 import '../features/auth/login_screen.dart';
 import '../features/auth/register_screen.dart';
+import '../features/auth/two_factor_login_page.dart';
+import '../features/auth/verify_email_page.dart';
 import '../features/candidate/candidate_home_page.dart';
 import '../features/candidate/my_applications_page.dart';
 import '../features/candidate/profile_page.dart';
@@ -29,6 +31,7 @@ final publicRoutes = [
   '/login',
   '/register',
   '/forgot-password',
+  '/login/2fa',
 ];
 
 String homeForRole(String role) {
@@ -95,6 +98,18 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/login',
         builder: (context, state) =>
             const LoginScreen(),
+      ),
+
+      // Second step of sign-in when 2FA is on (needs the challenge token).
+      GoRoute(
+        path: '/login/2fa',
+        builder: (context, state) => const TwoFactorLoginPage(),
+      ),
+
+      // Signed in but the email is not confirmed yet.
+      GoRoute(
+        path: '/verify-email',
+        builder: (context, state) => const VerifyEmailPage(),
       ),
 
       GoRoute(
@@ -199,14 +214,20 @@ final routerProvider = Provider<GoRouter>((ref) {
       final user = auth.user;
 
       if (user == null) {
-  if (loc == '/splash') {
-    return '/onboarding';
-  }
+        // Password was right, 2FA code still needed.
+        if (auth.pendingTwoFactorToken != null) {
+          return loc == '/login/2fa' ? null : '/login/2fa';
+        }
+        if (loc == '/splash') return '/onboarding';
+        if (loc == '/login/2fa') return '/login';
+        return publicRoutes.contains(loc) ? null : '/login';
+      }
 
-  return publicRoutes.contains(loc)
-      ? null
-      : '/login';
-}
+      // Account exists but the email is not confirmed: only this page.
+      if (!user.emailVerified) {
+        return loc == '/verify-email' ? null : '/verify-email';
+      }
+      if (loc == '/verify-email') return homeForRole(user.role);
 
       final home = homeForRole(user.role);
 

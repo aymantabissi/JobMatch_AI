@@ -42,7 +42,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
     final auth = container.read(authProvider);
 
-    if (success) {
+    if (success && auth.user == null) {
+      // 2FA on: the router opens the code page, no welcome yet.
+      return;
+    } else if (success) {
       final name = auth.user?.firstName ?? '';
       showToast(
         messenger,

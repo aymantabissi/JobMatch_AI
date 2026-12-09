@@ -66,15 +66,23 @@ class _ForgotPasswordPageState extends ConsumerState<ForgotPasswordPage> {
     setState(() => _loading = true);
 
     try {
-      final user = await ref.read(authRepositoryProvider).resetPassword(
+      final result = await ref.read(authRepositoryProvider).resetPassword(
             email: _email.text.trim(),
             code: _code.text.trim(),
             password: _password.text,
           );
-      showToast(messenger, 'Password changed. Welcome back!',
-          type: ToastType.success);
-      // Logged in: the router redirects to the home page of the role
-      ref.read(authProvider.notifier).signedIn(user);
+      final notifier = ref.read(authProvider.notifier);
+      if (result.needsTwoFactor) {
+        // A new password must not skip 2FA: the router opens /login/2fa.
+        showToast(messenger, 'Password changed. Enter your 2FA code.',
+            type: ToastType.success);
+        notifier.needsTwoFactor(result.twoFactorToken!);
+      } else {
+        showToast(messenger, 'Password changed. Welcome back!',
+            type: ToastType.success);
+        // Logged in: the router redirects to the home page of the role
+        notifier.signedIn(result.user!);
+      }
     } catch (e) {
       showToast(messenger, apiError(e), type: ToastType.error);
       if (mounted) setState(() => _loading = false);

@@ -1,14 +1,15 @@
-const crypto = require('crypto');
-
 const User = require('../models/User');
 const generateToken = require('../utils/generateToken');
 const { sendMail } = require('../utils/mailer');
+const { hashCode, sixDigitCode, matchesHash } = require('../utils/codes');
+const {
+  createChallenge,
+  readChallenge,
+  checkSecondFactor,
+} = require('../utils/twoFactor');
 
-const RESET_CODE_TTL = 15 * 60 * 1000; // 15 minutes
-const RESET_MAX_ATTEMPTS = 5;
-
-const hashCode = (code) =>
-  crypto.createHash('sha256').update(String(code)).digest('hex');
+const CODE_TTL = 15 * 60 * 1000; // 15 minutes (reset + email verification)
+const MAX_ATTEMPTS = 5;
 
 const formatUser = (user) => ({
   id: user._id,
@@ -16,7 +17,36 @@ const formatUser = (user) => ({
   email: user.email,
   role: user.role,
   companyName: user.companyName,
+  emailVerified: user.emailVerified !== false,
+  twoFactorEnabled: Boolean(user.twoFactorEnabled),
 });
+
+/** Logged in: session token + user. */
+const session = (res, user, message, status = 200) =>
+  res.status(status).json({ message, token: generateToken(user), user: formatUser(user) });
+
+/** Password ok but 2FA on: ask for the authenticator code. */
+const twoFactorStep = (res, user, message) =>
+  res.json({ message, twoFactorRequired: true, twoFactorToken: createChallenge(user) });
+
+/** Creates a new verification code and emails it. */
+async function sendVerificationCode(user) {
+  const code = sixDigitCode();
+  user.verifyCodeHash = hashCode(code);
+  user.verifyCodeExpires = new Date(Date.now() + CODE_TTL);
+  user.verifyAttempts = 0;
+  await user.save();
+
+  await sendMail({
+    to: user.email,
+    subject: 'JobMatch AI - Confirmez votre email',
+    text:
+      `Bonjour ${user.fullName},\n\n` +
+      `Bienvenue sur JobMatch AI ! Votre code de vérification : ${code}\n` +
+      `Il est valable 15 minutes.\n\n` +
+      `Si vous n'avez pas créé de compte, ignorez cet email.`,
+  });
+}
 
 // POST /api/auth/register
 exports.register = async (req, res) => {
@@ -43,13 +73,12 @@ exports.register = async (req, res) => {
       password,
       role: safeRole,
       companyName: safeRole === 'recruiter' ? companyName : undefined,
+      emailVerified: false,
     });
 
-    res.status(201).json({
-      message: 'Compte créé avec succès',
-      token: generateToken(user),
-      user: formatUser(user),
-    });
+    // Logged in, but the app asks for the email code before anything else
+    await sendVerificationCode(user);
+    session(res, user, 'Compte créé. Un code de vérification a été envoyé par email.', 201);
   } catch (error) {
     console.error('Register error:', error);
     res.status(500).json({ message: 'Erreur serveur' });
@@ -67,13 +96,42 @@ exports.login = async (req, res) => {
       return res.status(401).json({ message: 'Email ou mot de passe incorrect' });
     }
 
-    res.json({
-      message: 'Connexion réussie',
-      token: generateToken(user),
-      user: formatUser(user),
-    });
+    if (user.twoFactorEnabled) {
+      return twoFactorStep(res, user, 'Code de vérification requis');
+    }
+    session(res, user, 'Connexion réussie');
   } catch (error) {
     console.error('Login error:', error);
+    res.status(500).json({ message: 'Erreur serveur' });
+  }
+};
+
+// POST /api/auth/login/2fa  { twoFactorToken, code }
+// code = 6 digits from the authenticator app, or a recovery code
+exports.loginTwoFactor = async (req, res) => {
+  try {
+    const userId = readChallenge(req.body.twoFactorToken);
+    if (!userId) {
+      return res
+        .status(401)
+        .json({ message: 'Session expirée, reconnectez-vous avec votre mot de passe' });
+    }
+
+    const method = await checkSecondFactor(userId, req.body.code);
+    if (!method) {
+      return res.status(400).json({ message: 'Code incorrect' });
+    }
+
+    const user = await User.findById(userId);
+    session(
+      res,
+      user,
+      method === 'recovery'
+        ? 'Connexion réussie (code de secours utilisé)'
+        : 'Connexion réussie'
+    );
+  } catch (error) {
+    console.error('Login 2FA error:', error);
     res.status(500).json({ message: 'Erreur serveur' });
   }
 };
@@ -81,6 +139,61 @@ exports.login = async (req, res) => {
 // GET /api/auth/me
 exports.getMe = async (req, res) => {
   res.json({ user: formatUser(req.user) });
+};
+
+// POST /api/auth/verify-email  { code }   (logged in, email not verified)
+exports.verifyEmail = async (req, res) => {
+  try {
+    const user = await User.findById(req.user._id).select(
+      '+verifyCodeHash +verifyCodeExpires +verifyAttempts'
+    );
+    if (user.emailVerified) {
+      return res.json({ message: 'Email déjà vérifié', user: formatUser(user) });
+    }
+
+    if (
+      !user.verifyCodeHash ||
+      !user.verifyCodeExpires ||
+      user.verifyCodeExpires < new Date() ||
+      user.verifyAttempts >= MAX_ATTEMPTS
+    ) {
+      return res
+        .status(400)
+        .json({ message: 'Code expiré. Demandez un nouveau code.' });
+    }
+
+    if (!matchesHash(req.body.code, user.verifyCodeHash)) {
+      user.verifyAttempts += 1;
+      await user.save();
+      return res.status(400).json({ message: 'Code incorrect' });
+    }
+
+    user.emailVerified = true;
+    user.verifyCodeHash = null;
+    user.verifyCodeExpires = null;
+    user.verifyAttempts = 0;
+    await user.save();
+
+    res.json({ message: 'Email vérifié', user: formatUser(user) });
+  } catch (error) {
+    console.error('Verify email error:', error);
+    res.status(500).json({ message: 'Erreur serveur' });
+  }
+};
+
+// POST /api/auth/resend-verification   (logged in)
+exports.resendVerification = async (req, res) => {
+  try {
+    const user = await User.findById(req.user._id);
+    if (user.emailVerified) {
+      return res.json({ message: 'Email déjà vérifié' });
+    }
+    await sendVerificationCode(user);
+    res.json({ message: 'Nouveau code envoyé' });
+  } catch (error) {
+    console.error('Resend verification error:', error);
+    res.status(500).json({ message: 'Erreur serveur' });
+  }
 };
 
 // POST /api/auth/forgot-password  { email }
@@ -97,9 +210,9 @@ exports.forgotPassword = async (req, res) => {
     if (!user) return res.json(answer);
 
     // 6-digit code, random and stored hashed (like a password)
-    const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+    const code = sixDigitCode();
     user.resetCodeHash = hashCode(code);
-    user.resetCodeExpires = new Date(Date.now() + RESET_CODE_TTL);
+    user.resetCodeExpires = new Date(Date.now() + CODE_TTL);
     user.resetAttempts = 0;
     await user.save();
 
@@ -136,15 +249,12 @@ exports.resetPassword = async (req, res) => {
       !user.resetCodeHash ||
       !user.resetCodeExpires ||
       user.resetCodeExpires < new Date() ||
-      user.resetAttempts >= RESET_MAX_ATTEMPTS
+      user.resetAttempts >= MAX_ATTEMPTS
     ) {
       return invalid();
     }
 
-    // Constant-time comparison of the hashes
-    const given = Buffer.from(hashCode(req.body.code));
-    const stored = Buffer.from(user.resetCodeHash);
-    if (given.length !== stored.length || !crypto.timingSafeEqual(given, stored)) {
+    if (!matchesHash(req.body.code, user.resetCodeHash)) {
       user.resetAttempts += 1;
       await user.save();
       return invalid();
@@ -154,13 +264,15 @@ exports.resetPassword = async (req, res) => {
     user.resetCodeHash = null;
     user.resetCodeExpires = null;
     user.resetAttempts = 0;
+    // The code came by email: the email is proven
+    user.emailVerified = true;
     await user.save(); // also logs out the other sessions
 
-    res.json({
-      message: 'Mot de passe réinitialisé',
-      token: generateToken(user),
-      user: formatUser(user),
-    });
+    // Access to the mailbox must NOT bypass 2FA
+    if (user.twoFactorEnabled) {
+      return twoFactorStep(res, user, 'Mot de passe réinitialisé. Code 2FA requis.');
+    }
+    session(res, user, 'Mot de passe réinitialisé');
   } catch (error) {
     console.error('Reset password error:', error);
     res.status(500).json({ message: 'Erreur serveur' });
