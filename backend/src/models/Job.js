@@ -61,6 +61,10 @@ const jobSchema = new mongoose.Schema(
     // the original site, not the date we imported it)
     postedAt: { type: Date, default: Date.now, index: true },
 
+    // Closed by an admin (moderation): the recruiter can't reopen it and
+    // the job import never reopens it
+    blockedByAdmin: { type: Boolean, default: false },
+
     // Number of active applications (not withdrawn) — internal jobs only
     applicantsCount: { type: Number, default: 0, min: 0 },
   },

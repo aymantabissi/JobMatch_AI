@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:mobile/data/admin_repository.dart';
 import 'package:mobile/data/application_repository.dart';
 import 'package:mobile/data/auth_repository.dart';
 import 'package:mobile/data/job_repository.dart';
@@ -12,6 +13,7 @@ import 'package:mobile/data/saved_job_repository.dart';
 import 'package:mobile/models/candidate_profile.dart';
 import 'package:mobile/data/sample_jobs.dart';
 import 'package:mobile/main.dart';
+import 'package:mobile/models/admin.dart';
 import 'package:mobile/models/app_notification.dart';
 import 'package:mobile/models/app_user.dart';
 import 'package:mobile/models/application.dart';
@@ -20,6 +22,7 @@ import 'package:mobile/models/recommendation.dart';
 import 'package:mobile/models/recruiter_stats.dart';
 import 'package:mobile/models/saved_job.dart';
 import 'package:mobile/providers/notifications_provider.dart';
+import 'package:mobile/router/router.dart';
 import 'package:mobile/widgets/job_widgets.dart';
 
 // ---------- Fakes: no network, no secure storage ----------
@@ -108,7 +111,8 @@ class _FakeAuthRepository implements AuthRepository {
     calls.add('2fa-setup');
     return const TwoFactorSetup(
       secret: 'JBSWY3DPEHPK3PXP',
-      otpauthUrl: 'otpauth://totp/JobMatch%20AI:a%40b.c?secret=JBSWY3DPEHPK3PXP',
+      otpauthUrl:
+          'otpauth://totp/JobMatch%20AI:a%40b.c?secret=JBSWY3DPEHPK3PXP',
     );
   }
 
@@ -268,27 +272,26 @@ class _FakeRecruiterRepository implements RecruiterRepository {
 
   @override
   Future<RecruiterStats> stats() async => RecruiterStats(
-        openJobs: 6,
-        closedJobs: 1,
-        totalJobs: 7,
-        activeApplicants: 2,
-        newThisWeek: 2,
-        pipeline: const {
-          ApplicationStatus.submitted: 1,
-          ApplicationStatus.interview: 1,
-        },
-        recent: [_sara, _omar],
-      );
+    openJobs: 6,
+    closedJobs: 1,
+    totalJobs: 7,
+    activeApplicants: 2,
+    newThisWeek: 2,
+    pipeline: const {
+      ApplicationStatus.submitted: 1,
+      ApplicationStatus.interview: 1,
+    },
+    recent: [_sara, _omar],
+  );
 
   @override
   Future<List<Application>> applications({
     ApplicationStatus? status,
     String? jobId,
-  }) async =>
-      [_sara, _omar]
-          .where((a) => status == null || a.status == status)
-          .where((a) => jobId == null || a.jobId == jobId)
-          .toList();
+  }) async => [_sara, _omar]
+      .where((a) => status == null || a.status == status)
+      .where((a) => jobId == null || a.jobId == jobId)
+      .toList();
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -374,16 +377,16 @@ class _FakeProfileRepository implements ProfileRepository {
   /// What the ai-service "found" in the CV
   @override
   Future<CandidateProfile> parseCv() async => const CandidateProfile(
-        headline: 'Full-Stack Developer',
-        location: 'Oujda, Maroc',
-        skills: ['React', 'Node.js', 'Dart'],
-        experience: [
-          Experience(title: 'Internship', company: 'Atlas', period: '2025'),
-        ],
-        education: [
-          Education(school: 'UPM', degree: 'Master', period: '2025 – 2027'),
-        ],
-      );
+    headline: 'Full-Stack Developer',
+    location: 'Oujda, Maroc',
+    skills: ['React', 'Node.js', 'Dart'],
+    experience: [
+      Experience(title: 'Internship', company: 'Atlas', period: '2025'),
+    ],
+    education: [
+      Education(school: 'UPM', degree: 'Master', period: '2025 – 2027'),
+    ],
+  );
 
   @override
   Future<CandidateProfile> save(CandidateProfile p) async {
@@ -394,6 +397,151 @@ class _FakeProfileRepository implements ProfileRepository {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeAdminRepository implements AdminRepository {
+  final List<String> calls = [];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+
+  List<AdminUser> userList = [
+    const AdminUser(
+      id: 'u1',
+      fullName: 'Sara El Amrani',
+      email: 'sara@example.com',
+      role: 'candidate',
+      applicationsCount: 3,
+    ),
+    const AdminUser(
+      id: 'u2',
+      fullName: 'Youssef Benali',
+      email: 'youssef@example.com',
+      role: 'recruiter',
+      companyName: 'Atlas Digital',
+      jobsCount: 2,
+    ),
+    const AdminUser(
+      id: 'u3',
+      fullName: 'Boss Admin',
+      email: 'boss@example.com',
+      role: 'admin',
+    ),
+  ];
+
+  List<AdminJob> jobList = [
+    const AdminJob(
+      id: 'j1',
+      title: 'Flutter Developer',
+      company: 'Atlas Digital',
+      location: 'Rabat',
+      applicants: 4,
+      recruiterName: 'Youssef Benali',
+      recruiterEmail: 'youssef@example.com',
+    ),
+    const AdminJob(
+      id: 'j2',
+      title: 'Remote Backend Engineer',
+      company: 'Remote Co',
+      location: 'Remote',
+      source: 'remotive',
+      externalUrl: 'https://remotive.com/x',
+    ),
+  ];
+
+  @override
+  Future<AdminStats> stats() async => AdminStats(
+    users: 128,
+    candidates: 100,
+    recruiters: 27,
+    admins: 1,
+    suspended: 2,
+    openJobs: 42,
+    applications: 310,
+    averageMatchScore: 67,
+    signups: [
+      for (var i = 13; i >= 0; i--)
+        (
+          day: DateTime(2026, 12, 9).subtract(Duration(days: i)),
+          count: i == 0 ? 9 : i % 3,
+        ),
+    ],
+    recentUsers: userList,
+  );
+
+  @override
+  Future<AdminPage<AdminUser>> users(AdminUserQuery query) async {
+    calls.add('users:${query.q}:${query.role}:${query.status}');
+    final list = userList
+        .where((u) => query.role == null || u.role == query.role)
+        .where((u) => query.q.isEmpty || u.email.contains(query.q))
+        .toList();
+    return AdminPage(items: list, total: list.length);
+  }
+
+  @override
+  Future<(AdminUser, int)> setSuspended(String id, bool suspended) async {
+    calls.add('suspend:$id:$suspended');
+    userList = [
+      for (final u in userList)
+        u.id == id
+            ? AdminUser(
+                id: u.id,
+                fullName: u.fullName,
+                email: u.email,
+                role: u.role,
+                suspended: suspended,
+              )
+            : u,
+    ];
+    return (userList.firstWhere((u) => u.id == id), 0);
+  }
+
+  @override
+  Future<void> deleteUser(String id) async {
+    calls.add('delete-user:$id');
+    userList = userList.where((u) => u.id != id).toList();
+  }
+
+  @override
+  Future<AdminPage<AdminJob>> jobs(AdminJobQuery query) async {
+    calls.add('jobs:${query.source}');
+    final list = jobList
+        .where(
+          (j) =>
+              query.source == null ||
+              (query.source == 'internal') == j.internal,
+        )
+        .toList();
+    return AdminPage(items: list, total: list.length);
+  }
+
+  @override
+  Future<AdminJob> setJobStatus(String id, String status) async {
+    calls.add('job-status:$id:$status');
+    jobList = [
+      for (final j in jobList)
+        j.id == id
+            ? AdminJob(
+                id: j.id,
+                title: j.title,
+                company: j.company,
+                location: j.location,
+                source: j.source,
+                status: status,
+                blockedByAdmin: status == 'closed',
+                applicants: j.applicants,
+              )
+            : j,
+    ];
+    return jobList.firstWhere((j) => j.id == id);
+  }
+
+  @override
+  Future<void> deleteJob(String id) async {
+    calls.add('delete-job:$id');
+    jobList = jobList.where((j) => j.id != id).toList();
+  }
 }
 
 // ---------- Helpers ----------
@@ -413,6 +561,13 @@ const _recruiter = AppUser(
   companyName: 'Atlas Digital',
 );
 
+const _admin = AppUser(
+  id: '3',
+  fullName: 'Boss Admin',
+  email: 'boss@example.com',
+  role: 'admin',
+);
+
 const _sizes = {
   'mobile': Size(375, 812),
   'tablet': Size(800, 1100),
@@ -426,6 +581,7 @@ typedef _Fakes = ({
   _FakeNotificationRepository notifications,
   _FakeJobRepository jobs,
   _FakeAuthRepository auth,
+  _FakeAdminRepository admin,
 });
 
 Future<_Fakes> _pumpApp(
@@ -444,15 +600,18 @@ Future<_Fakes> _pumpApp(
   final saved = _FakeSavedJobRepository();
   final notifications = _FakeNotificationRepository();
   final auth = _FakeAuthRepository(user);
+  final admin = _FakeAdminRepository();
   final jobs = _FakeJobRepository(user?.role == 'candidate' ? matching : null);
 
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
         authRepositoryProvider.overrideWithValue(auth),
+        adminRepositoryProvider.overrideWithValue(admin),
         jobRepositoryProvider.overrideWithValue(jobs),
-        recruiterRepositoryProvider
-            .overrideWithValue(_FakeRecruiterRepository()),
+        recruiterRepositoryProvider.overrideWithValue(
+          _FakeRecruiterRepository(),
+        ),
         applicationRepositoryProvider.overrideWithValue(applications),
         profileRepositoryProvider.overrideWithValue(profile),
         savedJobRepositoryProvider.overrideWithValue(saved),
@@ -471,6 +630,7 @@ Future<_Fakes> _pumpApp(
     notifications: notifications,
     jobs: jobs,
     auth: auth,
+    admin: admin,
   );
 }
 
@@ -513,8 +673,9 @@ void main() {
       expect(find.text('Company name'), findsOneWidget);
     });
 
-    testWidgets('[$name] visitor browses public jobs (internal + Remotive)',
-        (tester) async {
+    testWidgets('[$name] visitor browses public jobs (internal + Remotive)', (
+      tester,
+    ) async {
       await _pumpApp(tester, size); // not logged in
 
       await tester.tap(find.widgetWithText(ElevatedButton, 'Find jobs'));
@@ -528,10 +689,7 @@ void main() {
       await tester.tap(external.first);
       await tester.pumpAndSettle();
       expect(find.text('Apply on Remotive'), findsOneWidget);
-      expect(
-        find.textContaining('Source: Remotive'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('Source: Remotive'), findsOneWidget);
       if (size.width < 1024) {
         await tester.pageBack();
         await tester.pumpAndSettle();
@@ -547,8 +705,9 @@ void main() {
       expect(find.text('Welcome back'), findsOneWidget);
     });
 
-    testWidgets('[$name] candidate: best match first + match explanation',
-        (tester) async {
+    testWidgets('[$name] candidate: best match first + match explanation', (
+      tester,
+    ) async {
       await _pumpApp(tester, size, _candidate);
 
       // Scores available -> sorted by "Best match" automatically
@@ -568,8 +727,9 @@ void main() {
       expect(find.text('Skills to learn (1)'), findsOneWidget);
     });
 
-    testWidgets('[$name] candidate without skills sees the profile hint',
-        (tester) async {
+    testWidgets('[$name] candidate without skills sees the profile hint', (
+      tester,
+    ) async {
       await _pumpApp(tester, size, _candidate, 'incomplete-profile');
 
       expect(find.text('See your AI match for every job'), findsOneWidget);
@@ -580,8 +740,9 @@ void main() {
       expect(find.text('My profile'), findsOneWidget);
     });
 
-    testWidgets('[$name] candidate: save a job, see it in Saved jobs, unsave',
-        (tester) async {
+    testWidgets('[$name] candidate: save a job, see it in Saved jobs, unsave', (
+      tester,
+    ) async {
       final fakes = await _pumpApp(tester, size, _candidate);
 
       // Bookmark "Flutter Developer" from the job list
@@ -613,8 +774,9 @@ void main() {
       expect(find.text('No saved jobs yet'), findsOneWidget);
     });
 
-    testWidgets('[$name] visitor: saving a job asks to sign in',
-        (tester) async {
+    testWidgets('[$name] visitor: saving a job asks to sign in', (
+      tester,
+    ) async {
       await _pumpApp(tester, size);
       await tester.tap(find.widgetWithText(ElevatedButton, 'Find jobs'));
       await tester.pumpAndSettle();
@@ -624,8 +786,9 @@ void main() {
       expect(find.text('Welcome back'), findsOneWidget);
     });
 
-    testWidgets('[$name] notifications: badge, open one, mark all read',
-        (tester) async {
+    testWidgets('[$name] notifications: badge, open one, mark all read', (
+      tester,
+    ) async {
       final fakes = await _pumpApp(tester, size, _candidate);
 
       // Bell shows 2 unread
@@ -654,14 +817,16 @@ void main() {
       expect(find.byIcon(Icons.done_all), findsNothing);
     });
 
-    testWidgets('[$name] recruiter also has the notification bell',
-        (tester) async {
+    testWidgets('[$name] recruiter also has the notification bell', (
+      tester,
+    ) async {
       await _pumpApp(tester, size, _recruiter);
       expect(find.byTooltip('Notifications (2 unread)'), findsOneWidget);
     });
 
-    testWidgets('[$name] candidate: "Recommended for you" section',
-        (tester) async {
+    testWidgets('[$name] candidate: "Recommended for you" section', (
+      tester,
+    ) async {
       await _pumpApp(tester, size, _candidate);
 
       expect(find.text('Recommended for you'), findsOneWidget);
@@ -683,16 +848,18 @@ void main() {
       expect(find.text('Your AI match'), findsOneWidget);
     });
 
-    testWidgets('[$name] no recommendations while searching or for visitors',
-        (tester) async {
+    testWidgets('[$name] no recommendations while searching or for visitors', (
+      tester,
+    ) async {
       await _pumpApp(tester, size);
       await tester.tap(find.widgetWithText(ElevatedButton, 'Find jobs'));
       await tester.pumpAndSettle();
       expect(find.text('Recommended for you'), findsNothing);
     });
 
-    testWidgets('[$name] candidate: "Easy apply" filter hides imported jobs',
-        (tester) async {
+    testWidgets('[$name] candidate: "Easy apply" filter hides imported jobs', (
+      tester,
+    ) async {
       await _pumpApp(tester, size, _candidate);
 
       // 5 open internal jobs + 1 imported (Remotive)
@@ -719,8 +886,9 @@ void main() {
       expect(find.text('via Remotive'), findsNothing);
     });
 
-    testWidgets('[$name] candidate: apply then see it in Applications',
-        (tester) async {
+    testWidgets('[$name] candidate: apply then see it in Applications', (
+      tester,
+    ) async {
       final apps = (await _pumpApp(tester, size, _candidate)).applications;
 
       expect(find.text('Hi Sara, jobs for you'), findsOneWidget);
@@ -851,8 +1019,9 @@ void main() {
       expect(find.text('Au moins un chiffre'), findsOneWidget);
     });
 
-    testWidgets('[$name] forgot password: code + new password -> logged in',
-        (tester) async {
+    testWidgets('[$name] forgot password: code + new password -> logged in', (
+      tester,
+    ) async {
       final fakes = await _pumpApp(tester, size);
       await tester.tap(find.widgetWithText(TextButton, 'Sign in').first);
       await tester.pumpAndSettle();
@@ -861,7 +1030,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Forgot your password?'), findsOneWidget);
 
-      await tester.enterText(find.byType(TextFormField).first, 'sara@example.com');
+      await tester.enterText(
+        find.byType(TextFormField).first,
+        'sara@example.com',
+      );
       await tester.tap(find.text('Send code'));
       await tester.pumpAndSettle();
       expect(find.text('Check your email'), findsOneWidget);
@@ -885,8 +1057,9 @@ void main() {
       expect(find.text('Hi Sara, jobs for you'), findsOneWidget);
     });
 
-    testWidgets('[$name] 2FA login: password, then authenticator code',
-        (tester) async {
+    testWidgets('[$name] 2FA login: password, then authenticator code', (
+      tester,
+    ) async {
       final fakes = await _pumpApp(tester, size);
       await tester.tap(find.widgetWithText(TextButton, 'Sign in').first);
       await tester.pumpAndSettle();
@@ -910,10 +1083,14 @@ void main() {
       expect(find.text('Hi Sara, jobs for you'), findsOneWidget);
     });
 
-    testWidgets('[$name] unverified email -> code page -> home',
-        (tester) async {
+    testWidgets('[$name] unverified email -> code page -> home', (
+      tester,
+    ) async {
       final fakes = await _pumpApp(
-          tester, size, _candidate.copyWith(emailVerified: false));
+        tester,
+        size,
+        _candidate.copyWith(emailVerified: false),
+      );
 
       // Every page redirects to the verification page
       expect(find.text('Verification code'), findsOneWidget);
@@ -927,8 +1104,9 @@ void main() {
       expect(find.text('Hi Sara, jobs for you'), findsOneWidget);
     });
 
-    testWidgets('[$name] account settings: turn on 2FA with a QR code',
-        (tester) async {
+    testWidgets('[$name] account settings: turn on 2FA with a QR code', (
+      tester,
+    ) async {
       final fakes = await _pumpApp(tester, size, _candidate);
       await tester.tap(find.byTooltip('Account menu'));
       await tester.pumpAndSettle();
@@ -961,7 +1139,9 @@ void main() {
       await tester.tap(delete);
       await tester.pumpAndSettle();
       final dialogFields = find.descendant(
-          of: find.byType(AlertDialog), matching: find.byType(TextField));
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      );
       expect(dialogFields, findsNWidgets(2));
       await tester.enterText(dialogFields.at(0), 'Passw0rd1');
       await tester.enterText(dialogFields.at(1), 'AAAA-1111');
@@ -970,8 +1150,9 @@ void main() {
       expect(fakes.auth.calls.last, 'delete:Passw0rd1:AAAA-1111');
     });
 
-    testWidgets('[$name] account settings: name, password, delete',
-        (tester) async {
+    testWidgets('[$name] account settings: name, password, delete', (
+      tester,
+    ) async {
       final fakes = await _pumpApp(tester, size, _candidate);
 
       // Open from the account menu
@@ -996,7 +1177,10 @@ void main() {
       await tester.ensureVisible(change);
       await tester.tap(change);
       await tester.pumpAndSettle();
-      expect(find.text('Les mots de passe ne correspondent pas'), findsOneWidget);
+      expect(
+        find.text('Les mots de passe ne correspondent pas'),
+        findsOneWidget,
+      );
 
       await tester.enterText(fields.at(3), 'NewPassw0rd');
       await tester.tap(change);
@@ -1011,7 +1195,10 @@ void main() {
       await tester.tap(delete);
       await tester.pumpAndSettle();
       await tester.enterText(
-        find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)),
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(TextField),
+        ),
         'NewPassw0rd',
       );
       await tester.tap(find.text('Delete forever'));
@@ -1037,8 +1224,9 @@ void main() {
       expect(job, findsOneWidget);
     });
 
-    testWidgets('[$name] recruiter Jobs tab: filter + applicants page',
-        (tester) async {
+    testWidgets('[$name] recruiter Jobs tab: filter + applicants page', (
+      tester,
+    ) async {
       await _pumpApp(tester, size, _recruiter);
 
       await tester.tap(find.text('Jobs').last);
@@ -1057,8 +1245,9 @@ void main() {
       expect(find.text('Reopen job'), findsOneWidget);
     });
 
-    testWidgets('[$name] recruiter edits a job from the jobs menu',
-        (tester) async {
+    testWidgets('[$name] recruiter edits a job from the jobs menu', (
+      tester,
+    ) async {
       final fakes = await _pumpApp(tester, size, _recruiter);
 
       await tester.tap(find.text('Jobs').last);
@@ -1101,8 +1290,9 @@ void main() {
       expect(fakes.jobs.updates.single, ('1', 'Senior Flutter Developer'));
     });
 
-    testWidgets('[$name] recruiter Candidates tab: filter + quick reject',
-        (tester) async {
+    testWidgets('[$name] recruiter Candidates tab: filter + quick reject', (
+      tester,
+    ) async {
       final fakes = await _pumpApp(tester, size, _recruiter);
 
       await tester.tap(find.text('Candidates').last);
@@ -1123,7 +1313,114 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Reject'));
       await tester.pumpAndSettle();
-      expect(fakes.applications.moves.single, ('r2', ApplicationStatus.rejected));
+      expect(fakes.applications.moves.single, (
+        'r2',
+        ApplicationStatus.rejected,
+      ));
+    });
+
+    testWidgets('[$name] admin dashboard -> users: filter + suspend', (
+      tester,
+    ) async {
+      final fakes = await _pumpApp(tester, size, _admin);
+
+      // Admins land on their own dashboard
+      expect(find.text('Admin dashboard'), findsOneWidget);
+      expect(find.text('128'), findsOneWidget);
+      expect(find.text('67%'), findsOneWidget);
+      expect(find.text('New accounts'), findsOneWidget);
+
+      final allUsers = find.text('All users');
+      await tester.ensureVisible(allUsers);
+      await tester.tap(allUsers);
+      await tester.pumpAndSettle();
+      expect(find.text('Candidates, recruiters and admins.'), findsOneWidget);
+      expect(find.text('Sara El Amrani'), findsOneWidget);
+      // Admin accounts have no actions menu
+      expect(find.byTooltip('Actions for Boss Admin'), findsNothing);
+
+      // Role filter (chips scroll sideways on phones)
+      final recruiters = find.widgetWithText(ChoiceChip, 'Recruiters');
+      await tester.ensureVisible(recruiters);
+      await tester.pumpAndSettle();
+      await tester.tap(recruiters);
+      await tester.pumpAndSettle();
+      expect(find.text('Sara El Amrani'), findsNothing);
+      expect(find.text('Youssef Benali'), findsOneWidget);
+      final allRoles = find.widgetWithText(ChoiceChip, 'All roles');
+      await tester.ensureVisible(allRoles);
+      await tester.pumpAndSettle();
+      await tester.tap(allRoles);
+      await tester.pumpAndSettle();
+
+      // Suspend Sara (with confirmation)
+      await tester.tap(find.byTooltip('Actions for Sara El Amrani'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Suspend'));
+      await tester.pumpAndSettle();
+      expect(find.text('Suspend Sara El Amrani?'), findsOneWidget);
+      await tester.tap(find.widgetWithText(TextButton, 'Suspend'));
+      await tester.pumpAndSettle();
+      expect(fakes.admin.calls, contains('suspend:u1:true'));
+      // The red tag on the row (the filter chip has the same word)
+      expect(find.widgetWithText(JobTag, 'Suspended'), findsOneWidget);
+    });
+
+    testWidgets('[$name] admin jobs: close, imported jobs cannot be deleted', (
+      tester,
+    ) async {
+      final fakes = await _pumpApp(tester, size, _admin);
+      final allUsers = find.text('All users');
+      await tester.ensureVisible(allUsers);
+      await tester.tap(allUsers);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Jobs').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Flutter Developer'), findsOneWidget);
+      expect(find.text('Remote Backend Engineer'), findsOneWidget);
+
+      // Imported job: close only (it would be imported again)
+      await tester.tap(find.byTooltip('Actions for Remote Backend Engineer'));
+      await tester.pumpAndSettle();
+      expect(find.text('Close job'), findsOneWidget);
+      expect(find.text('Delete'), findsNothing);
+      await tester.tapAt(const Offset(5, 5)); // close the menu
+      await tester.pumpAndSettle();
+
+      // Close the internal job
+      await tester.tap(find.byTooltip('Actions for Flutter Developer'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Close job'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, 'Close job'));
+      await tester.pumpAndSettle();
+      expect(fakes.admin.calls, contains('job-status:j1:closed'));
+      expect(find.text('Closed by admin'), findsOneWidget);
+
+      // Delete it
+      await tester.pump(const Duration(seconds: 4)); // toast
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Actions for Flutter Developer'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete forever'));
+      await tester.pumpAndSettle();
+      expect(fakes.admin.calls, contains('delete-job:j1'));
+      expect(find.text('Flutter Developer'), findsNothing);
+    });
+
+    testWidgets('[$name] candidate cannot open the admin pages', (
+      tester,
+    ) async {
+      await _pumpApp(tester, size, _candidate);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(MaterialApp)),
+      );
+      container.read(routerProvider).go('/admin/users');
+      await tester.pumpAndSettle();
+      expect(find.text('Candidates, recruiters and admins.'), findsNothing);
+      expect(find.text('Hi Sara, jobs for you'), findsOneWidget);
     });
   }
 }

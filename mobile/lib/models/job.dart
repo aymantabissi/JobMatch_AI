@@ -39,6 +39,9 @@ class Job {
   // Recruiter-side stats
   final int applicants;
 
+  /// Closed by a JobMatch admin (moderation): the recruiter can't reopen it.
+  final bool blockedByAdmin;
+
   const Job({
     required this.id,
     required this.title,
@@ -60,6 +63,7 @@ class Job {
     this.externalUrl,
     this.companyLogo = '',
     this.applicants = 0,
+    this.blockedByAdmin = false,
   });
 
   static const types = ['Full-time', 'Part-time', 'Internship', 'Contract'];
@@ -97,6 +101,7 @@ class Job {
       companyLogo: json['companyLogo']?.toString() ?? '',
       easyApply: source == 'internal',
       applicants: (json['applicantsCount'] as num?)?.toInt() ?? 0,
+      blockedByAdmin: json['blockedByAdmin'] == true,
     );
   }
 

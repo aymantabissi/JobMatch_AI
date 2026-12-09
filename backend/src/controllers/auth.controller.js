@@ -21,13 +21,30 @@ const formatUser = (user) => ({
   twoFactorEnabled: Boolean(user.twoFactorEnabled),
 });
 
-/** Logged in: session token + user. */
-const session = (res, user, message, status = 200) =>
-  res.status(status).json({ message, token: generateToken(user), user: formatUser(user) });
+const SUSPENDED = {
+  code: 'ACCOUNT_SUSPENDED',
+  message: 'Votre compte a été suspendu. Contactez le support.',
+};
+
+/** Logged in: session token + user (never for a suspended account). */
+const session = (res, user, message, status = 200) => {
+  if (user.suspended) return res.status(403).json(SUSPENDED);
+  // Shown to the admin ("last sign-in"); must not slow down the login
+  User.updateOne({ _id: user._id }, { lastLoginAt: new Date() }).catch(() => {});
+  return res
+    .status(status)
+    .json({ message, token: generateToken(user), user: formatUser(user) });
+};
 
 /** Password ok but 2FA on: ask for the authenticator code. */
-const twoFactorStep = (res, user, message) =>
-  res.json({ message, twoFactorRequired: true, twoFactorToken: createChallenge(user) });
+const twoFactorStep = (res, user, message) => {
+  if (user.suspended) return res.status(403).json(SUSPENDED);
+  return res.json({
+    message,
+    twoFactorRequired: true,
+    twoFactorToken: createChallenge(user),
+  });
+};
 
 /** Creates a new verification code and emails it. */
 async function sendVerificationCode(user) {

@@ -1,4 +1,3 @@
-
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -9,6 +8,9 @@ import '../widgets/app_logo.dart';
 import '../features/notifications/notifications_page.dart';
 import '../features/onboarding/landing_page.dart';
 import '../features/account/account_settings_page.dart';
+import '../features/admin/admin_dashboard_page.dart';
+import '../features/admin/admin_jobs_page.dart';
+import '../features/admin/admin_users_page.dart';
 import '../features/auth/forgot_password_page.dart';
 import '../features/auth/login_screen.dart';
 import '../features/auth/register_screen.dart';
@@ -94,11 +96,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         ),
       ),
 
-      GoRoute(
-        path: '/login',
-        builder: (context, state) =>
-            const LoginScreen(),
-      ),
+      GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
 
       // Second step of sign-in when 2FA is on (needs the challenge token).
       GoRoute(
@@ -114,8 +112,7 @@ final routerProvider = Provider<GoRouter>((ref) {
 
       GoRoute(
         path: '/register',
-        builder: (context, state) =>
-            const RegisterScreen(),
+        builder: (context, state) => const RegisterScreen(),
       ),
 
       GoRoute(
@@ -150,9 +147,8 @@ final routerProvider = Provider<GoRouter>((ref) {
               // ?from=<id> = duplicate an existing job
               GoRoute(
                 path: 'new',
-                builder: (context, state) => PostJobPage(
-                  copyFromId: state.uri.queryParameters['from'],
-                ),
+                builder: (context, state) =>
+                    PostJobPage(copyFromId: state.uri.queryParameters['from']),
               ),
               GoRoute(
                 path: ':id',
@@ -174,8 +170,9 @@ final routerProvider = Provider<GoRouter>((ref) {
             builder: (context, state) {
               final status = state.uri.queryParameters['status'];
               return RecruiterCandidatesPage(
-                initialStatus:
-                    status == null ? null : ApplicationStatus.fromApi(status),
+                initialStatus: status == null
+                    ? null
+                    : ApplicationStatus.fromApi(status),
               );
             },
           ),
@@ -199,7 +196,20 @@ final routerProvider = Provider<GoRouter>((ref) {
 
       GoRoute(
         path: '/admin',
-        builder: (context, state) => const RoleHomePage(role: 'Admin'),
+        builder: (context, state) => const AdminDashboardPage(),
+        routes: [
+          // /admin/users?q=sara@example.com
+          GoRoute(
+            path: 'users',
+            builder: (context, state) => AdminUsersPage(
+              initialQuery: state.uri.queryParameters['q'] ?? '',
+            ),
+          ),
+          GoRoute(
+            path: 'jobs',
+            builder: (context, state) => const AdminJobsPage(),
+          ),
+        ],
       ),
     ],
 
@@ -235,18 +245,15 @@ final routerProvider = Provider<GoRouter>((ref) {
         return home;
       }
 
-      if (loc.startsWith('/admin') &&
-          user.role != 'admin') {
+      if (loc.startsWith('/admin') && user.role != 'admin') {
         return home;
       }
 
-      if (loc.startsWith('/recruiter') &&
-          user.role != 'recruiter') {
+      if (loc.startsWith('/recruiter') && user.role != 'recruiter') {
         return home;
       }
 
-      if (loc.startsWith('/candidate') &&
-          user.role != 'candidate') {
+      if (loc.startsWith('/candidate') && user.role != 'candidate') {
         return home;
       }
 
@@ -261,25 +268,3 @@ final routerProvider = Provider<GoRouter>((ref) {
 
   return router;
 });
-
-// Temporary pages until real dashboards are created
-class RoleHomePage extends StatelessWidget {
-  final String role;
-
-  const RoleHomePage({
-    super.key,
-    required this.role,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text('$role Dashboard'),
-      ),
-      body: Center(
-        child: Text('Welcome to $role space'),
-      ),
-    );
-  }
-}

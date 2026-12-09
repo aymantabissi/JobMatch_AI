@@ -106,12 +106,14 @@ class JobActionsMenu extends ConsumerWidget {
           value: 'duplicate',
           child: _MenuRow(Icons.copy_outlined, 'Duplicate'),
         ),
-        PopupMenuItem(
-          value: 'toggle',
-          child: job.active
-              ? const _MenuRow(Icons.lock_outline, 'Close job')
-              : const _MenuRow(Icons.lock_open, 'Reopen job'),
-        ),
+        // Closed by an admin: only an admin can reopen it
+        if (!job.blockedByAdmin)
+          PopupMenuItem(
+            value: 'toggle',
+            child: job.active
+                ? const _MenuRow(Icons.lock_outline, 'Close job')
+                : const _MenuRow(Icons.lock_open, 'Reopen job'),
+          ),
       ],
     );
   }
@@ -130,7 +132,8 @@ class ApplicantQuickActions extends ConsumerWidget {
     return PopupMenuButton<ApplicationStatus>(
       tooltip: 'Quick actions',
       icon: const Icon(Icons.more_vert),
-      onSelected: (status) => moveApplication(context, ref, application, status),
+      onSelected: (status) =>
+          moveApplication(context, ref, application, status),
       itemBuilder: (_) => [
         for (final s in steps)
           PopupMenuItem(

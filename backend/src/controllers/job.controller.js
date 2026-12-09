@@ -129,7 +129,15 @@ exports.updateJob = async (req, res) => {
       return res.status(404).json({ message: 'Offre introuvable' });
     }
 
-    Object.assign(job, pick(req.body));
+    const changes = pick(req.body);
+    // Closed by the JobMatch team: only an admin can reopen it
+    if (job.blockedByAdmin && changes.status && changes.status !== 'closed') {
+      return res.status(403).json({
+        message: "Cette offre a été fermée par l'équipe JobMatch",
+      });
+    }
+
+    Object.assign(job, changes);
     await job.save();
 
     res.json({ message: 'Offre mise à jour', job: formatJob(job) });

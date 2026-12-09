@@ -39,13 +39,19 @@ async function syncProvider(provider, { force = false } = {}) {
   try {
     const jobs = await provider.fetchJobs();
 
+    // Jobs an admin closed stay closed (not reopened by the import)
+    const blocked = new Set(
+      await Job.find({ source: provider.name, blockedByAdmin: true }).distinct('externalId')
+    );
+    const feed = jobs.filter((job) => !blocked.has(job.externalId));
+
     let imported = 0;
     let updated = 0;
     let removed = 0;
 
     if (jobs.length > 0) {
       const result = await Job.bulkWrite(
-        jobs.map((job) => ({
+        feed.map((job) => ({
           updateOne: {
             filter: { source: provider.name, externalId: job.externalId },
             update: {

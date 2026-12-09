@@ -19,6 +19,7 @@ const formatJob = (job) => ({
   requirements: job.requirements,
   skills: job.skills,
   status: job.status,
+  blockedByAdmin: Boolean(job.blockedByAdmin),
   applicantsCount: job.applicantsCount,
   createdAt: job.createdAt,
   updatedAt: job.updatedAt,

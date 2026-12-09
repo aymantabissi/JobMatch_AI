@@ -1,11 +1,6 @@
-const Application = require('../models/Application');
-const CandidateProfile = require('../models/CandidateProfile');
-const Job = require('../models/Job');
-const Notification = require('../models/Notification');
-const SavedJob = require('../models/SavedJob');
 const User = require('../models/User');
 const generateToken = require('../utils/generateToken');
-const { deleteCvIfUnused } = require('../utils/cvFiles');
+const { deleteUserAndData } = require('../utils/dataCleanup');
 const { hashCode, recoveryCode } = require('../utils/codes');
 const {
   generateSecret,
@@ -76,23 +71,6 @@ exports.changePassword = async (req, res) => {
   }
 };
 
-/** Deletes applications and frees their CV files + applicant counters. */
-async function deleteApplications(filter) {
-  const apps = await Application.find(filter);
-  const cvFiles = apps.map((a) => a.cv?.fileName).filter(Boolean);
-
-  for (const app of apps) {
-    if (app.status !== 'withdrawn') {
-      await Job.updateOne(
-        { _id: app.job, applicantsCount: { $gt: 0 } },
-        { $inc: { applicantsCount: -1 } }
-      );
-    }
-  }
-  await Application.deleteMany({ _id: { $in: apps.map((a) => a._id) } });
-  return cvFiles;
-}
-
 // DELETE /api/account/me  { password }  -> deletes the account and its data
 exports.deleteMe = async (req, res) => {
   try {
@@ -104,27 +82,7 @@ exports.deleteMe = async (req, res) => {
       return res.status(400).json({ message: 'Code 2FA incorrect' });
     }
 
-    let cvFiles = [];
-
-    if (user.role === 'candidate') {
-      cvFiles = await deleteApplications({ candidate: user._id });
-      const profile = await CandidateProfile.findOneAndDelete({ user: user._id });
-      if (profile?.cv?.fileName) cvFiles.push(profile.cv.fileName);
-      await SavedJob.deleteMany({ candidate: user._id });
-    }
-
-    if (user.role === 'recruiter') {
-      const jobIds = await Job.find({ recruiter: user._id }).distinct('_id');
-      cvFiles = await deleteApplications({ job: { $in: jobIds } });
-      await SavedJob.deleteMany({ job: { $in: jobIds } });
-      await Job.deleteMany({ _id: { $in: jobIds } });
-    }
-
-    await Notification.deleteMany({ user: user._id });
-    await User.deleteOne({ _id: user._id });
-
-    // CV files no longer used by anything
-    for (const file of new Set(cvFiles)) await deleteCvIfUnused(file);
+    await deleteUserAndData(user);
 
     res.json({ message: 'Compte supprimé' });
   } catch (error) {

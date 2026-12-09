@@ -160,6 +160,10 @@ class _NotificationTile extends StatelessWidget {
     if (n.type == 'new_matches') {
       return (AppColors.successSoft, AppColors.success, Icons.auto_awesome);
     }
+    if (n.type == 'job_moderated') {
+      // An admin closed / removed one of my jobs
+      return (AppColors.warningSoft, AppColors.warning, Icons.gavel_outlined);
+    }
     if (n.status != null) return statusStyle(n.status!);
     return (AppColors.primarySoft, AppColors.primary, Icons.notifications);
   }

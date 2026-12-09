@@ -42,6 +42,14 @@ exports.protect = async (req, res, next) => {
       });
     }
 
+    // Suspended by an admin: the open sessions stop working right away
+    if (user.suspended) {
+      return res.status(403).json({
+        code: 'ACCOUNT_SUSPENDED',
+        message: 'Votre compte a été suspendu. Contactez le support.',
+      });
+    }
+
     // Email not verified yet: only the auth / account routes are allowed
     // (verify the code, resend it, change settings, delete the account)
     if (
@@ -89,7 +97,12 @@ exports.optionalAuth = async (req, res, next) => {
       // Special-purpose tokens (2FA step, CV links) are not sessions
       const user = decoded.purpose ? null : await User.findById(decoded.id);
       // Unverified accounts browse like visitors
-      if (user && !user.tokenIsOutdated(decoded.iat) && user.emailVerified !== false) {
+      if (
+        user &&
+        !user.tokenIsOutdated(decoded.iat) &&
+        user.emailVerified !== false &&
+        !user.suspended
+      ) {
         req.user = user;
       }
     }

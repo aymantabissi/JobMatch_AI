@@ -56,6 +56,12 @@ const userSchema = new mongoose.Schema(
     twoFactorTempSecret: { type: String, select: false, default: null }, // during setup
     twoFactorRecoveryCodes: { type: [String], select: false, default: [] }, // hashed
     twoFactorLastStep: { type: Number, select: false, default: -1 }, // anti replay
+
+    // Admin: a suspended account cannot sign in (sessions stop working)
+    suspended: { type: Boolean, default: false, index: true },
+    suspendedAt: { type: Date, default: null },
+
+    lastLoginAt: { type: Date, default: null },
   },
   {
     timestamps: true,

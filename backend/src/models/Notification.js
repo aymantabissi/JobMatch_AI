@@ -5,6 +5,7 @@ const NOTIFICATION_TYPES = [
   'new_application', // recruiter: someone applied to my job
   'application_withdrawn', // recruiter: a candidate withdrew
   'new_matches', // candidate: new jobs that match my profile
+  'job_moderated', // recruiter: an admin closed / removed my job
 ];
 
 const notificationSchema = new mongoose.Schema(

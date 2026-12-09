@@ -152,16 +152,25 @@ class PipelineCard extends StatelessWidget {
 
 class JobStatusTag extends StatelessWidget {
   final bool active;
-  const JobStatusTag(this.active, {super.key});
+  final bool blockedByAdmin; // closed by the JobMatch team
+  const JobStatusTag(this.active, {super.key, this.blockedByAdmin = false});
 
   @override
   Widget build(BuildContext context) {
-    return active
+    if (active) {
+      return const JobTag(
+        'Open',
+        icon: Icons.circle,
+        background: AppColors.successSoft,
+        foreground: AppColors.success,
+      );
+    }
+    return blockedByAdmin
         ? const JobTag(
-            'Open',
-            icon: Icons.circle,
-            background: AppColors.successSoft,
-            foreground: AppColors.success,
+            'Closed by JobMatch',
+            icon: Icons.gavel_outlined,
+            background: AppColors.warningSoft,
+            foreground: AppColors.warning,
           )
         : const JobTag('Closed', icon: Icons.circle_outlined);
   }
@@ -281,7 +290,8 @@ class _JobPostTable extends StatelessWidget {
                 ),
                 Align(
                   alignment: Alignment.centerLeft,
-                  child: JobStatusTag(job.active),
+                  child: JobStatusTag(job.active,
+                      blockedByAdmin: job.blockedByAdmin),
                 ),
                 JobActionsMenu(job: job),
               ]),
@@ -340,7 +350,8 @@ class _JobPostCard extends StatelessWidget {
                 padding: const EdgeInsets.only(right: 12),
                 child: Row(
                   children: [
-                    JobStatusTag(job.active),
+                    JobStatusTag(job.active,
+                        blockedByAdmin: job.blockedByAdmin),
                     const SizedBox(width: 10),
                     const Icon(Icons.people_outline,
                         size: 18, color: AppColors.muted),

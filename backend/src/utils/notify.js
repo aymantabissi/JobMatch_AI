@@ -101,7 +101,26 @@ function notifyNewMatches({ userId, jobs }) {
   });
 }
 
+/**
+ * Recruiter: an admin closed or removed my job (moderation).
+ * A removed job no longer exists, so no jobId / link to it.
+ */
+function notifyJobModerated({ job, action }) {
+  const removed = action === 'removed';
+  return safeCreate({
+    user: job.recruiter,
+    type: 'job_moderated',
+    title: removed ? 'Your job post was removed' : 'Your job post was closed',
+    message: removed
+      ? `"${job.title}" was removed by the JobMatch team (it did not follow our rules).`
+      : `"${job.title}" was closed by the JobMatch team. It no longer accepts applications.`,
+    link: removed ? '/recruiter/jobs' : `/recruiter/jobs/${job._id}`,
+    data: removed ? {} : { jobId: job._id, status: 'closed' },
+  });
+}
+
 module.exports = {
+  notifyJobModerated,
   notifyStatusChange,
   notifyNewApplication,
   notifyWithdrawn,

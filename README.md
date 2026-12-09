@@ -24,6 +24,11 @@ Application **web et Android** (Flutter), API **Node.js / Express**, service IA 
 - Liste des candidats par offre, **classés par score de matching**, consultation du CV
 - Changement de statut : reçue → en revue → présélectionnée → entretien → offre → embauché, ou refusée (le candidat est notifié)
 
+### Administrateur
+- Tableau de bord : utilisateurs par rôle, offres, candidatures, score de matching moyen, inscriptions des 14 derniers jours
+- Gestion des comptes : recherche, filtres, **suspension** (déconnexion immédiate, offres du recruteur fermées), réactivation, suppression avec toutes les données
+- **Modération des offres** : fermeture (le recruteur est notifié et ne peut pas la rouvrir ; l'import ne la rouvre pas), suppression des offres internes
+
 ### Sécurité
 - Mots de passe hachés (bcrypt), sessions JWT invalidées après un changement de mot de passe
 - **Vérification de l'email** à l'inscription (code à 6 chiffres)
@@ -118,6 +123,13 @@ Après `npm run seed`, tous les comptes ont le mot de passe **`Demo1234`** :
 | Candidat | `sara@demo.jobmatch.ma` |
 | Candidat | `omar@demo.jobmatch.ma` |
 | Candidat | `lina@demo.jobmatch.ma` |
+
+**Compte administrateur** : il n'y en a pas dans les données de démo (son mot de passe serait public).
+Créez un compte normal dans l'application, puis :
+```bash
+cd backend
+npm run make-admin -- votre@email.com
+```
 
 ---
 
