@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../core/dio_client.dart';
 import '../core/format.dart';
+import '../core/platform/picker_options.dart';
 import '../core/theme.dart';
 import '../core/toast.dart';
 import '../data/profile_repository.dart';
@@ -16,20 +17,21 @@ import '../providers/profile_provider.dart';
 Future<bool> pickAndUploadCv(BuildContext context, WidgetRef ref) async {
   final messenger = ScaffoldMessenger.of(context);
 
-  final file = await FilePicker.pickFile(
-    type: FileType.custom,
-    allowedExtensions: const ['pdf'],
-  );
-  if (file == null) return false; // cancelled
-
-  final size = file.lengthSync() ?? await file.length() ?? 0;
-  if (size > ProfileRepository.maxCvBytes) {
-    showToast(messenger, 'Le CV ne doit pas dépasser 5 Mo',
-        type: ToastType.error);
-    return false;
-  }
-
   try {
+    final file = await FilePicker.pickFile(
+      type: FileType.custom,
+      allowedExtensions: const ['pdf'],
+      webOptions: cvPickerWebOptions(),
+    );
+    if (file == null) return false; // cancelled
+
+    final size = file.lengthSync() ?? await file.length() ?? 0;
+    if (size > ProfileRepository.maxCvBytes) {
+      showToast(messenger, 'Le CV ne doit pas dépasser 5 Mo',
+          type: ToastType.error);
+      return false;
+    }
+
     // Bytes work the same on web and mobile
     final bytes = await file.readAsBytes();
     await ref.read(profileRepositoryProvider).uploadCv(bytes, file.name);
