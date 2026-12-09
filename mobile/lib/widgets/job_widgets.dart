@@ -104,6 +104,10 @@ class CompanyAvatar extends StatelessWidget {
               width: size,
               height: size,
               fit: BoxFit.cover,
+              // Web: show external logos with an <img> tag. Sites like
+              // Remotive don't send CORS headers, so Flutter's own image
+              // download would be blocked (and fill the console with errors).
+              webHtmlElementStrategy: WebHtmlElementStrategy.prefer,
               errorBuilder: (_, _, _) => initial,
             ),
     );
