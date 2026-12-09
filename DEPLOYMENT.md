@@ -137,8 +137,18 @@ Signé avec la clé de debug : suffisant pour une démo, pas pour le Play Store.
 ## 6. E-mails (optionnel)
 
 Sans configuration, le code « mot de passe oublié » est écrit dans les **logs** du backend
-(Railway → service → *Deployments* → *View logs*). Pour de vrais e-mails : `SMTP_HOST`,
-`SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` (Gmail : *mot de passe d'application*).
+(Railway → service → *Deployments* → *View logs*).
+
+**Railway bloque le SMTP sur les plans Free, Trial et Hobby** (« SMTP is only available on the
+Pro plan and above »). Il faut un service d'e-mail par **API HTTPS** :
+
+| Service | Variables (backend) | Expéditeur |
+|---|---|---|
+| **Brevo** | `BREVO_API_KEY`, `MAIL_FROM` | Une adresse vérifiée dans *Senders* |
+| **Resend** | `RESEND_API_KEY`, `MAIL_FROM` | Une adresse d'un domaine vérifié |
+
+Exemple : `MAIL_FROM=JobMatch AI <votre.email@gmail.com>`.
+Le SMTP (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`) reste utilisable en local.
 
 ---
 
