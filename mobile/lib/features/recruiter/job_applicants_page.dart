@@ -15,6 +15,7 @@ import '../../widgets/application_widgets.dart';
 import '../../widgets/cv_widgets.dart';
 import '../../widgets/job_widgets.dart';
 import 'recruiter_actions.dart';
+import 'recruiter_widgets.dart';
 
 /// Recruiter: applicants of one job + open/close the job.
 class JobApplicantsPage extends ConsumerWidget {
@@ -84,8 +85,9 @@ class JobApplicantsPage extends ConsumerWidget {
               child: TextButton.icon(
                 onPressed: () => toggleJobOpen(context, ref, job),
                 style: TextButton.styleFrom(
-                  foregroundColor:
-                      job.active ? AppColors.danger : AppColors.primary,
+                  foregroundColor: job.active
+                      ? AppColors.danger
+                      : AppColors.primary,
                 ),
                 icon: Icon(
                   job.active ? Icons.lock_outline : Icons.lock_open,
@@ -112,15 +114,7 @@ class JobApplicantsPage extends ConsumerWidget {
                       runSpacing: 8,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        JobTag(
-                          job.active ? 'Open' : 'Closed',
-                          icon: job.active ? Icons.circle : Icons.circle_outlined,
-                          background: job.active
-                              ? AppColors.successSoft
-                              : AppColors.background,
-                          foreground:
-                              job.active ? AppColors.success : AppColors.muted,
-                        ),
+                        JobStatusTag.of(job),
                         JobTag(job.location, icon: Icons.place_outlined),
                         JobTag(job.type, icon: Icons.work_outline),
                         Text(
@@ -131,6 +125,10 @@ class JobApplicantsPage extends ConsumerWidget {
                       ],
                     ),
                     const SizedBox(height: 20),
+                    if (job.pendingReview || job.rejected) ...[
+                      _ReviewBanner(job: job),
+                      const SizedBox(height: 20),
+                    ],
                   ],
                   ...body,
                 ],
@@ -201,8 +199,11 @@ class ApplicantCard extends StatelessWidget {
                       const SizedBox(height: 2),
                       Row(
                         children: [
-                          const Icon(Icons.work_outline,
-                              size: 14, color: AppColors.primary),
+                          const Icon(
+                            Icons.work_outline,
+                            size: 14,
+                            color: AppColors.primary,
+                          ),
                           const SizedBox(width: 4),
                           Expanded(
                             child: Text(
@@ -349,8 +350,9 @@ class _ApplicantDetailsState extends ConsumerState<_ApplicantDetails> {
       data: (detail) {
         final app = detail.application;
         final next = detail.allowedTransitions;
-        final forward =
-            next.where((s) => s != ApplicationStatus.rejected).toList();
+        final forward = next
+            .where((s) => s != ApplicationStatus.rejected)
+            .toList();
         final canReject = next.contains(ApplicationStatus.rejected);
 
         return SingleChildScrollView(
@@ -491,7 +493,9 @@ class _ApplicantDetailsState extends ConsumerState<_ApplicantDetails> {
                   children: [
                     for (final s in forward)
                       ElevatedButton(
-                        onPressed: _sending == null ? () => _move(app, s) : null,
+                        onPressed: _sending == null
+                            ? () => _move(app, s)
+                            : null,
                         child: _sending == s
                             ? const SizedBox(
                                 width: 18,
@@ -580,8 +584,10 @@ class _CandidateProfileView extends StatelessWidget {
         ],
         if (profile.experience.isNotEmpty) ...[
           const SizedBox(height: 16),
-          const Text('Experience',
-              style: TextStyle(fontWeight: FontWeight.w700)),
+          const Text(
+            'Experience',
+            style: TextStyle(fontWeight: FontWeight.w700),
+          ),
           const SizedBox(height: 6),
           for (final e in profile.experience)
             Padding(
@@ -590,8 +596,7 @@ class _CandidateProfileView extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    [e.title, if (e.company.isNotEmpty) e.company]
-                        .join(' · '),
+                    [e.title, if (e.company.isNotEmpty) e.company].join(' · '),
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                   if (e.period.isNotEmpty) Text(e.period, style: muted),
@@ -602,8 +607,10 @@ class _CandidateProfileView extends StatelessWidget {
         ],
         if (profile.education.isNotEmpty) ...[
           const SizedBox(height: 10),
-          const Text('Education',
-              style: TextStyle(fontWeight: FontWeight.w700)),
+          const Text(
+            'Education',
+            style: TextStyle(fontWeight: FontWeight.w700),
+          ),
           const SizedBox(height: 6),
           for (final e in profile.education)
             Padding(
@@ -618,6 +625,58 @@ class _CandidateProfileView extends StatelessWidget {
             ),
         ],
       ],
+    );
+  }
+}
+
+/// Anti-spam review: why candidates can't see this job yet.
+class _ReviewBanner extends StatelessWidget {
+  final Job job;
+  const _ReviewBanner({required this.job});
+
+  @override
+  Widget build(BuildContext context) {
+    final rejected = job.rejected;
+    final color = rejected ? AppColors.danger : AppColors.warning;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: rejected ? const Color(0xFFFDECEC) : AppColors.warningSoft,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            rejected ? Icons.report_outlined : Icons.hourglass_top,
+            color: color,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  rejected
+                      ? 'Not approved by the JobMatch team'
+                      : 'Waiting for review',
+                  style: TextStyle(fontWeight: FontWeight.w700, color: color),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  rejected
+                      ? '${job.rejectionReason.isEmpty ? 'This job does not follow our rules.' : 'Reason: ${job.rejectionReason}'}\n'
+                            'Edit the job to send it for review again.'
+                      : 'Our team checks every new job to keep JobMatch free of '
+                            'spam. Candidates will see it once it is approved.',
+                  style: const TextStyle(color: AppColors.ink),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

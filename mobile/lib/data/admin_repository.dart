@@ -12,7 +12,14 @@ final adminRepositoryProvider = Provider<AdminRepository>((ref) {
 typedef AdminUserQuery = ({String q, String? role, String? status, int page});
 
 /// Filters of the jobs list.
-typedef AdminJobQuery = ({String q, String? source, String? status, int page});
+/// moderation: pending (review queue), approved, rejected, or null = all.
+typedef AdminJobQuery = ({
+  String q,
+  String? source,
+  String? status,
+  String? moderation,
+  int page,
+});
 
 /// Calls to /api/admin (admins only).
 class AdminRepository {
@@ -61,6 +68,7 @@ class AdminRepository {
         if (query.q.trim().isNotEmpty) 'q': query.q.trim(),
         'source': ?query.source,
         'status': ?query.status,
+        'moderation': ?query.moderation,
         'page': query.page,
       },
     );
@@ -79,6 +87,23 @@ class AdminRepository {
 
   /// Internal jobs only (an imported job would be imported again).
   Future<void> deleteJob(String id) => dio.delete('/admin/jobs/$id');
+
+  /// Review queue: the job goes live (matching candidates are notified).
+  Future<AdminJob> approveJob(String id) async {
+    final response = await dio.post('/admin/jobs/$id/approve');
+    final data = Map<String, dynamic>.from(response.data as Map);
+    return AdminJob.fromJson(Map<String, dynamic>.from(data['job'] as Map));
+  }
+
+  /// Review queue: refused, the recruiter sees [reason] and can fix the job.
+  Future<AdminJob> rejectJob(String id, String reason) async {
+    final response = await dio.post(
+      '/admin/jobs/$id/reject',
+      data: {'reason': reason},
+    );
+    final data = Map<String, dynamic>.from(response.data as Map);
+    return AdminJob.fromJson(Map<String, dynamic>.from(data['job'] as Map));
+  }
 
   AdminPage<T> _page<T>(
     dynamic body,

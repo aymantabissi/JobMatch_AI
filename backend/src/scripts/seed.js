@@ -77,6 +77,10 @@ const CANDIDATES = [
 ];
 
 const JOBS = [
+  // Waiting for an admin review (anti-spam): not visible to candidates yet
+  { key: 'devops', by: 'souk', title: 'DevOps Engineer', location: 'Tanger', type: 'Full-time', salary: '15 000 – 19 000 MAD / month', days: 0, moderation: 'pending',
+    description: 'Run our Kubernetes clusters, CI/CD pipelines and monitoring for the Souk Tech marketplace.',
+    requirements: ['Docker and Kubernetes', 'CI/CD (GitHub Actions)', 'Linux'], skills: ['Docker', 'Kubernetes', 'CI/CD', 'Linux'] },
   { key: 'fullstack', by: 'atlas', title: 'Full-Stack Developer (React / Node.js)', location: 'Casablanca', type: 'Full-time', salary: '12 000 – 16 000 MAD / month', days: 1,
     description: 'Atlas Digital builds web platforms for Moroccan companies. You will develop React front-ends and Node.js / Express APIs with MongoDB.',
     requirements: ['2+ years with React and Node.js', 'REST APIs and MongoDB', 'Git and code reviews'], skills: ['React', 'Node.js', 'Express.js', 'MongoDB', 'Git'] },

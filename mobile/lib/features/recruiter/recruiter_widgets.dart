@@ -105,8 +105,10 @@ class PipelineCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Hiring pipeline',
-                style: Theme.of(context).textTheme.titleMedium),
+            Text(
+              'Hiring pipeline',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
             const SizedBox(height: 14),
             // Stacked bar
             ClipRRect(
@@ -153,10 +155,40 @@ class PipelineCard extends StatelessWidget {
 class JobStatusTag extends StatelessWidget {
   final bool active;
   final bool blockedByAdmin; // closed by the JobMatch team
-  const JobStatusTag(this.active, {super.key, this.blockedByAdmin = false});
+  final String moderation; // pending, approved, rejected
+  const JobStatusTag(
+    this.active, {
+    super.key,
+    this.blockedByAdmin = false,
+    this.moderation = 'approved',
+  });
+
+  /// Status of a job post, review first (it decides if candidates see it).
+  factory JobStatusTag.of(Job job, {Key? key}) => JobStatusTag(
+    job.active,
+    key: key,
+    blockedByAdmin: job.blockedByAdmin,
+    moderation: job.moderation,
+  );
 
   @override
   Widget build(BuildContext context) {
+    if (moderation == 'pending') {
+      return const JobTag(
+        'In review',
+        icon: Icons.hourglass_top,
+        background: AppColors.warningSoft,
+        foreground: AppColors.warning,
+      );
+    }
+    if (moderation == 'rejected') {
+      return const JobTag(
+        'Not approved',
+        icon: Icons.report_outlined,
+        background: Color(0xFFFDECEC),
+        foreground: AppColors.danger,
+      );
+    }
     if (active) {
       return const JobTag(
         'Open',
@@ -217,7 +249,12 @@ class _JobPostTable extends StatelessWidget {
 
     Widget row(List<Widget> cells, {bool isHeader = false}) {
       return Padding(
-        padding: EdgeInsets.fromLTRB(20, isHeader ? 12 : 8, 8, isHeader ? 12 : 8),
+        padding: EdgeInsets.fromLTRB(
+          20,
+          isHeader ? 12 : 8,
+          8,
+          isHeader ? 12 : 8,
+        ),
         child: Row(
           children: [
             Expanded(flex: 5, child: cells[0]),
@@ -236,16 +273,13 @@ class _JobPostTable extends StatelessWidget {
         children: [
           Container(
             color: AppColors.background.withValues(alpha: 0.6),
-            child: row(
-              isHeader: true,
-              const [
-                Text('JOB TITLE', style: header),
-                Text('LOCATION', style: header),
-                Text('APPLICANTS', style: header),
-                Text('STATUS', style: header),
-                SizedBox(),
-              ],
-            ),
+            child: row(isHeader: true, const [
+              Text('JOB TITLE', style: header),
+              Text('LOCATION', style: header),
+              Text('APPLICANTS', style: header),
+              Text('STATUS', style: header),
+              SizedBox(),
+            ]),
           ),
           for (final job in jobs) ...[
             const Divider(),
@@ -263,8 +297,7 @@ class _JobPostTable extends StatelessWidget {
                           Text(
                             job.title,
                             overflow: TextOverflow.ellipsis,
-                            style:
-                                const TextStyle(fontWeight: FontWeight.w700),
+                            style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
                           Text(
                             '${job.type} · ${job.postedLabel}',
@@ -290,8 +323,7 @@ class _JobPostTable extends StatelessWidget {
                 ),
                 Align(
                   alignment: Alignment.centerLeft,
-                  child: JobStatusTag(job.active,
-                      blockedByAdmin: job.blockedByAdmin),
+                  child: JobStatusTag.of(job),
                 ),
                 JobActionsMenu(job: job),
               ]),
@@ -350,11 +382,13 @@ class _JobPostCard extends StatelessWidget {
                 padding: const EdgeInsets.only(right: 12),
                 child: Row(
                   children: [
-                    JobStatusTag(job.active,
-                        blockedByAdmin: job.blockedByAdmin),
+                    JobStatusTag.of(job),
                     const SizedBox(width: 10),
-                    const Icon(Icons.people_outline,
-                        size: 18, color: AppColors.muted),
+                    const Icon(
+                      Icons.people_outline,
+                      size: 18,
+                      color: AppColors.muted,
+                    ),
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(

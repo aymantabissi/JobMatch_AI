@@ -12,6 +12,7 @@ import 'package:mobile/data/recruiter_repository.dart';
 import 'package:mobile/data/saved_job_repository.dart';
 import 'package:mobile/models/candidate_profile.dart';
 import 'package:mobile/data/sample_jobs.dart';
+import 'package:mobile/features/recruiter/recruiter_widgets.dart';
 import 'package:mobile/main.dart';
 import 'package:mobile/models/admin.dart';
 import 'package:mobile/models/app_notification.dart';
@@ -447,7 +448,54 @@ class _FakeAdminRepository implements AdminRepository {
       source: 'remotive',
       externalUrl: 'https://remotive.com/x',
     ),
+    // Review queue (anti-spam)
+    const AdminJob(
+      id: 'j3',
+      title: 'DevOps Engineer',
+      company: 'Souk Tech',
+      location: 'Tanger',
+      moderation: 'pending',
+      description: 'Run our Kubernetes clusters.',
+      recruiterName: 'Nadia Chraibi',
+      recruiterEmail: 'nadia@example.com',
+    ),
+    const AdminJob(
+      id: 'j4',
+      title: 'Earn 5000 MAD a day from home',
+      company: 'Easy Money',
+      location: 'Remote',
+      moderation: 'pending',
+      description: 'Send us 200 MAD to start.',
+    ),
   ];
+
+  AdminJob _withModeration(AdminJob j, String moderation) => AdminJob(
+    id: j.id,
+    title: j.title,
+    company: j.company,
+    location: j.location,
+    source: j.source,
+    moderation: moderation,
+    description: j.description,
+  );
+
+  @override
+  Future<AdminJob> approveJob(String id) async {
+    calls.add('approve:$id');
+    jobList = [
+      for (final j in jobList) j.id == id ? _withModeration(j, 'approved') : j,
+    ];
+    return jobList.firstWhere((j) => j.id == id);
+  }
+
+  @override
+  Future<AdminJob> rejectJob(String id, String reason) async {
+    calls.add('reject:$id:$reason');
+    jobList = [
+      for (final j in jobList) j.id == id ? _withModeration(j, 'rejected') : j,
+    ];
+    return jobList.firstWhere((j) => j.id == id);
+  }
 
   @override
   Future<AdminStats> stats() async => AdminStats(
@@ -459,6 +507,7 @@ class _FakeAdminRepository implements AdminRepository {
     openJobs: 42,
     applications: 310,
     averageMatchScore: 67,
+    pendingJobs: jobList.where((j) => j.pendingReview).length,
     signups: [
       for (var i = 13; i >= 0; i--)
         (
@@ -505,12 +554,15 @@ class _FakeAdminRepository implements AdminRepository {
 
   @override
   Future<AdminPage<AdminJob>> jobs(AdminJobQuery query) async {
-    calls.add('jobs:${query.source}');
+    calls.add('jobs:${query.source}:${query.moderation}');
     final list = jobList
         .where(
           (j) =>
               query.source == null ||
               (query.source == 'internal') == j.internal,
+        )
+        .where(
+          (j) => query.moderation == null || j.moderation == query.moderation,
         )
         .toList();
     return AdminPage(items: list, total: list.length);
@@ -1421,6 +1473,98 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Candidates, recruiters and admins.'), findsNothing);
       expect(find.text('Hi Sara, jobs for you'), findsOneWidget);
+    });
+
+    testWidgets('[$name] admin review queue: approve and reject jobs', (
+      tester,
+    ) async {
+      final fakes = await _pumpApp(tester, size, _admin);
+
+      // Dashboard banner -> review queue
+      expect(find.text('2 jobs are waiting for your review'), findsOneWidget);
+      await tester.tap(find.text('Review now'));
+      await tester.pumpAndSettle();
+      expect(fakes.admin.calls.last, 'jobs:null:pending');
+      expect(find.text('DevOps Engineer'), findsOneWidget);
+      expect(find.text('Flutter Developer'), findsNothing); // already live
+
+      // Full post before deciding
+      final scam = find.text('Earn 5000 MAD a day from home');
+      await tester.ensureVisible(scam);
+      await tester.pumpAndSettle();
+      await tester.tap(scam);
+      await tester.pumpAndSettle();
+      expect(find.text('Send us 200 MAD to start.'), findsOneWidget);
+      await tester.tap(find.widgetWithText(TextButton, 'Reject'));
+      await tester.pumpAndSettle();
+
+      // Reason is required, quick reasons fill it
+      await tester.tap(find.text('Reject job'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Explain the reason (5 characters or more)'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Looks like spam or a scam'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Reject job'));
+      await tester.pumpAndSettle();
+      expect(
+        fakes.admin.calls,
+        contains('reject:j4:Looks like spam or a scam'),
+      );
+      expect(find.text('Earn 5000 MAD a day from home'), findsNothing);
+
+      // One-tap approve from the row
+      await tester.pump(const Duration(seconds: 4)); // toast
+      await tester.pumpAndSettle();
+      final approve = find.widgetWithText(ElevatedButton, 'Approve');
+      await tester.ensureVisible(approve);
+      await tester.tap(approve);
+      await tester.pumpAndSettle();
+      expect(fakes.admin.calls, contains('approve:j3'));
+      expect(find.text('Nothing to review'), findsOneWidget);
+
+      // "Live" filter shows the approved job
+      final live = find.widgetWithText(ChoiceChip, 'Live');
+      await tester.ensureVisible(live);
+      await tester.pumpAndSettle();
+      await tester.tap(live);
+      await tester.pumpAndSettle();
+      expect(find.text('DevOps Engineer'), findsOneWidget);
+    });
+
+    testWidgets('[$name] recruiter sees the review status of a job', (
+      tester,
+    ) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      Job job(String moderation) => Job.fromJson({
+        'id': 'x',
+        'title': 'T',
+        'company': 'C',
+        'location': 'L',
+        'description': 'D',
+        'status': 'open',
+        'moderation': moderation,
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Column(
+              children: [
+                JobStatusTag.of(job('pending')),
+                JobStatusTag.of(job('rejected')),
+                JobStatusTag.of(job('approved')),
+              ],
+            ),
+          ),
+        ),
+      );
+      expect(find.text('In review'), findsOneWidget);
+      expect(find.text('Not approved'), findsOneWidget);
+      expect(find.text('Open'), findsOneWidget);
     });
   }
 }

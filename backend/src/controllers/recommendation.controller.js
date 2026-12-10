@@ -17,7 +17,7 @@ exports.getRecommendations = async (req, res) => {
       status: { $ne: 'withdrawn' },
     }).distinct('job');
 
-    const jobs = await Job.find({ status: 'open', _id: { $nin: applied } })
+    const jobs = await Job.find({ ...Job.PUBLIC_FILTER, _id: { $nin: applied } })
       .sort({ postedAt: -1, createdAt: -1 })
       .limit(MAX_JOBS);
 

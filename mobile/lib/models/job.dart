@@ -42,6 +42,10 @@ class Job {
   /// Closed by a JobMatch admin (moderation): the recruiter can't reopen it.
   final bool blockedByAdmin;
 
+  /// Anti-spam review: pending (waiting for an admin), approved, rejected.
+  final String moderation;
+  final String rejectionReason;
+
   const Job({
     required this.id,
     required this.title,
@@ -64,6 +68,8 @@ class Job {
     this.companyLogo = '',
     this.applicants = 0,
     this.blockedByAdmin = false,
+    this.moderation = 'approved',
+    this.rejectionReason = '',
   });
 
   static const types = ['Full-time', 'Part-time', 'Internship', 'Contract'];
@@ -102,19 +108,27 @@ class Job {
       easyApply: source == 'internal',
       applicants: (json['applicantsCount'] as num?)?.toInt() ?? 0,
       blockedByAdmin: json['blockedByAdmin'] == true,
+      moderation: json['moderation']?.toString() ?? 'approved',
+      rejectionReason: json['rejectionReason']?.toString() ?? '',
     );
   }
 
   bool get active => status == 'open';
 
+  /// Waiting for the JobMatch team: candidates can't see it yet.
+  bool get pendingReview => moderation == 'pending';
+
+  /// Refused by the JobMatch team ([rejectionReason] says why).
+  bool get rejected => moderation == 'rejected';
+
   bool get isExternal => source != 'internal';
 
   /// Name shown in "via Remotive" (attribution required by the API terms).
   String get sourceLabel => switch (source) {
-        'remotive' => 'Remotive',
-        'jooble' => 'Jooble',
-        _ => 'JobMatch',
-      };
+    'remotive' => 'Remotive',
+    'jooble' => 'Jooble',
+    _ => 'JobMatch',
+  };
 
   String get postedLabel {
     if (postedDaysAgo == 0) return 'Posted today';
@@ -123,6 +137,5 @@ class Job {
     return 'Posted $postedDaysAgo days ago';
   }
 
-  String get companyInitial =>
-      company.isEmpty ? '?' : company[0].toUpperCase();
+  String get companyInitial => company.isEmpty ? '?' : company[0].toUpperCase();
 }

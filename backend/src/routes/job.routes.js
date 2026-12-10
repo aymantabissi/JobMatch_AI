@@ -67,7 +67,8 @@ router.post(
   applyToJob
 );
 
-// Public (after the more specific routes)
-router.get('/:id', getJob);
+// Public (after the more specific routes). The token, when sent, lets the
+// recruiter / an admin see a job that is still waiting for review.
+router.get('/:id', optionalAuth, getJob);
 
 module.exports = router;

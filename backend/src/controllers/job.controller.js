@@ -2,6 +2,21 @@ const Job = require('../models/Job');
 const { formatJob, isValidId } = require('../utils/formatters');
 const { scoreJobsForUser, matchFields } = require('../utils/matching');
 const { notifyCandidatesInBackground } = require('../utils/newMatches');
+const { notifyAdminsJobToReview } = require('../utils/notify');
+
+// Changing one of these sends an approved job back to the admin review
+// (otherwise: get approved, then edit the post into spam).
+const REVIEWED_FIELDS = [
+  'title',
+  'company',
+  'location',
+  'salary',
+  'description',
+  'requirements',
+  'skills',
+];
+
+const sameValue = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -25,11 +40,11 @@ const pick = (body) =>
   );
 
 // GET /api/jobs?q=&location=&remote=true&type=&source=internal|external
-// Public: only "open" jobs (posted by recruiters + imported from APIs)
+// Public: only "open" + approved jobs (posted by recruiters + imported)
 exports.listJobs = async (req, res) => {
   try {
     const { q, location, remote, type, source } = req.query;
-    const filter = { status: 'open' };
+    const filter = { ...Job.PUBLIC_FILTER };
 
     if (source === 'internal') filter.source = 'internal';
     if (source === 'external') filter.source = { $ne: 'internal' };
@@ -68,7 +83,8 @@ exports.listJobs = async (req, res) => {
   }
 };
 
-// GET /api/jobs/:id  (public, drafts are hidden)
+// GET /api/jobs/:id  (public: drafts and jobs waiting for review are hidden,
+// except for their recruiter and for admins)
 exports.getJob = async (req, res) => {
   try {
     if (!isValidId(req.params.id)) {
@@ -76,7 +92,11 @@ exports.getJob = async (req, res) => {
     }
 
     const job = await Job.findById(req.params.id);
-    if (!job || job.status === 'draft') {
+    const canSeeAll =
+      job &&
+      (req.user?.role === 'admin' ||
+        String(job.recruiter) === String(req.user?._id));
+    if (!job || (!job.isVisible() && !canSeeAll)) {
       return res.status(404).json({ message: 'Offre introuvable' });
     }
 
@@ -96,13 +116,15 @@ exports.createJob = async (req, res) => {
       ...data,
       company: data.company || req.user.companyName,
       recruiter: req.user._id,
+      // Anti-spam: public only after an admin approves it. Candidates are
+      // told about it at that moment (see admin.controller approveJob).
+      moderation: 'pending',
     });
 
-    // Tell matching candidates (in the background, the recruiter doesn't wait)
-    notifyCandidatesInBackground([job]);
+    await notifyAdminsJobToReview(job);
 
     res.status(201).json({
-      message: 'Offre publiée avec succès',
+      message: "Offre envoyée : elle sera publiée après validation par l'équipe JobMatch",
       job: formatJob(job),
     });
   } catch (error) {
@@ -137,10 +159,27 @@ exports.updateJob = async (req, res) => {
       });
     }
 
-    Object.assign(job, changes);
-    await job.save();
+    // Content changed: the team reviews it again before it is public
+    const contentChanged = REVIEWED_FIELDS.some(
+      (f) => changes[f] !== undefined && !sameValue(changes[f], job[f])
+    );
+    // (approved -> checked again; rejected + fixed -> sent back for review)
+    const needsReview = contentChanged && job.moderation !== 'pending';
 
-    res.json({ message: 'Offre mise à jour', job: formatJob(job) });
+    Object.assign(job, changes);
+    if (needsReview) {
+      job.moderation = 'pending';
+      job.rejectionReason = '';
+    }
+    await job.save();
+    if (needsReview) await notifyAdminsJobToReview(job);
+
+    res.json({
+      message: needsReview
+        ? "Offre mise à jour : elle sera de nouveau vérifiée par l'équipe JobMatch"
+        : 'Offre mise à jour',
+      job: formatJob(job),
+    });
   } catch (error) {
     if (error.name === 'ValidationError') {
       return res.status(400).json({ message: 'Données invalides' });

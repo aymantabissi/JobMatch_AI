@@ -206,8 +206,11 @@ final routerProvider = Provider<GoRouter>((ref) {
             ),
           ),
           GoRoute(
+            // /admin/jobs?moderation=pending = review queue
             path: 'jobs',
-            builder: (context, state) => const AdminJobsPage(),
+            builder: (context, state) => AdminJobsPage(
+              initialModeration: state.uri.queryParameters['moderation'],
+            ),
           ),
         ],
       ),

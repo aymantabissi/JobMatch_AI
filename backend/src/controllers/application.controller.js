@@ -31,7 +31,7 @@ exports.applyToJob = async (req, res) => {
     }
 
     const job = await Job.findById(req.params.id);
-    if (!job || job.status !== 'open') {
+    if (!job || job.status !== 'open' || !job.isApproved()) {
       return res
         .status(400)
         .json({ message: "Cette offre n'accepte plus de candidatures" });

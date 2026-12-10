@@ -77,6 +77,11 @@ class _Content extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // Anti-spam review queue: the first thing to handle
+        if (s.pendingJobs > 0) ...[
+          _ReviewQueueBanner(count: s.pendingJobs),
+          const SizedBox(height: 20),
+        ],
         StatsGrid(
           stats: [
             StatItem(Icons.group_outlined, 'Users', '${s.users}'),
@@ -245,6 +250,52 @@ class _Breakdown extends StatelessWidget {
               '${s.internalJobs}',
             ),
             row(Icons.public, 'Imported jobs', '${s.externalJobs}'),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// "3 jobs waiting for review" + shortcut to the queue.
+class _ReviewQueueBanner extends StatelessWidget {
+  final int count;
+  const _ReviewQueueBanner({required this.count});
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      color: AppColors.warningSoft,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 16,
+          runSpacing: 12,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.fact_check_outlined, color: AppColors.warning),
+                const SizedBox(width: 12),
+                Flexible(
+                  child: Text(
+                    count == 1
+                        ? '1 job is waiting for your review'
+                        : '$count jobs are waiting for your review',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.ink,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            ElevatedButton(
+              onPressed: () => context.go('/admin/jobs?moderation=pending'),
+              child: const Text('Review now'),
+            ),
           ],
         ),
       ),

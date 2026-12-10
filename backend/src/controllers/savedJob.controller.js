@@ -14,7 +14,8 @@ exports.listSavedJobs = async (req, res) => {
     const orphans = saved.filter((s) => !s.job).map((s) => s._id);
     if (orphans.length) await SavedJob.deleteMany({ _id: { $in: orphans } });
 
-    const valid = saved.filter((s) => s.job && s.job.status !== 'draft');
+    // A job the team rejected (or sent back to review) is not shown
+    const valid = saved.filter((s) => s.job && s.job.isVisible());
     const { status, byJobId } = await scoreJobsForUser(
       req.user._id,
       valid.map((s) => s.job)
@@ -44,7 +45,7 @@ exports.saveJob = async (req, res) => {
     }
 
     const job = await Job.findById(req.params.jobId);
-    if (!job || job.status === 'draft') {
+    if (!job || !job.isVisible()) {
       return res.status(404).json({ message: 'Offre introuvable' });
     }
 

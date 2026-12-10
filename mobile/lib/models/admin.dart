@@ -3,6 +3,8 @@ import 'application.dart';
 int _n(dynamic v) => (v as num?)?.toInt() ?? 0;
 Map<String, dynamic> _map(dynamic v) =>
     v is Map ? Map<String, dynamic>.from(v) : <String, dynamic>{};
+List<String> _strings(dynamic v) =>
+    v is List ? v.map((e) => '$e').toList() : const [];
 DateTime? _date(dynamic v) =>
     v == null ? null : DateTime.tryParse('$v')?.toLocal();
 
@@ -22,6 +24,7 @@ class AdminStats {
   final int externalJobs;
   final int openJobs;
   final int closedJobs;
+  final int pendingJobs; // waiting for an admin review
 
   final int applications;
   final int newApplicationsThisWeek;
@@ -46,6 +49,7 @@ class AdminStats {
     this.externalJobs = 0,
     this.openJobs = 0,
     this.closedJobs = 0,
+    this.pendingJobs = 0,
     this.applications = 0,
     this.newApplicationsThisWeek = 0,
     this.pipeline = const {},
@@ -74,6 +78,7 @@ class AdminStats {
       externalJobs: _n(j['external']),
       openJobs: _n(j['open']),
       closedJobs: _n(j['closed']),
+      pendingJobs: _n(j['pending']),
       applications: _n(a['total']),
       newApplicationsThisWeek: _n(a['newThisWeek']),
       pipeline: {
@@ -154,6 +159,16 @@ class AdminJob {
   final String source; // internal, remotive, jooble
   final String status; // open, closed, draft
   final bool blockedByAdmin;
+  final String moderation; // pending, approved, rejected
+  final String rejectionReason;
+
+  // Full content, to judge the post
+  final String type;
+  final bool remote;
+  final String salary;
+  final String description;
+  final List<String> requirements;
+  final List<String> skills;
   final String? externalUrl;
   final int applicants;
   final DateTime? postedAt;
@@ -168,6 +183,14 @@ class AdminJob {
     this.source = 'internal',
     this.status = 'open',
     this.blockedByAdmin = false,
+    this.moderation = 'approved',
+    this.rejectionReason = '',
+    this.type = '',
+    this.remote = false,
+    this.salary = '',
+    this.description = '',
+    this.requirements = const [],
+    this.skills = const [],
     this.externalUrl,
     this.applicants = 0,
     this.postedAt,
@@ -177,6 +200,8 @@ class AdminJob {
 
   bool get internal => source == 'internal';
   bool get open => status == 'open';
+  bool get pendingReview => moderation == 'pending';
+  bool get rejected => moderation == 'rejected';
 
   factory AdminJob.fromJson(Map<String, dynamic> json) {
     final recruiter = _map(json['recruiter']);
@@ -188,6 +213,14 @@ class AdminJob {
       source: json['source']?.toString() ?? 'internal',
       status: json['status']?.toString() ?? 'open',
       blockedByAdmin: json['blockedByAdmin'] == true,
+      moderation: json['moderation']?.toString() ?? 'approved',
+      rejectionReason: json['rejectionReason']?.toString() ?? '',
+      type: json['type']?.toString() ?? '',
+      remote: json['remote'] == true,
+      salary: json['salary']?.toString() ?? '',
+      description: json['description']?.toString() ?? '',
+      requirements: _strings(json['requirements']),
+      skills: _strings(json['skills']),
       externalUrl: json['externalUrl']?.toString(),
       applicants: _n(json['applicantsCount']),
       postedAt: _date(json['postedAt']),

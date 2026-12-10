@@ -97,8 +97,9 @@ class _PostJobPageState extends ConsumerState<PostJobPage> {
     final repo = ref.read(jobRepositoryProvider);
 
     try {
+      final Job saved;
       if (widget.isEdit) {
-        await repo.update(
+        saved = await repo.update(
           widget.jobId!,
           title: _title.text.trim(),
           location: _location.text.trim(),
@@ -110,7 +111,7 @@ class _PostJobPageState extends ConsumerState<PostJobPage> {
           skills: skills,
         );
       } else {
-        await repo.create(
+        saved = await repo.create(
           title: _title.text.trim(),
           location: _location.text.trim(),
           description: _description.text.trim(),
@@ -125,7 +126,14 @@ class _PostJobPageState extends ConsumerState<PostJobPage> {
       refreshRecruiterData(ref, jobId: widget.jobId);
       showToast(
         messenger,
-        widget.isEdit ? 'Job updated' : 'Job published!',
+        // Anti-spam: new / changed jobs wait for the JobMatch team
+        saved.pendingReview
+            ? widget.isEdit
+                  ? 'Job updated · it will be checked again before going live'
+                  : 'Job sent for review · it goes live once approved'
+            : widget.isEdit
+            ? 'Job updated'
+            : 'Job published!',
         type: ToastType.success,
       );
       router.go(
@@ -138,9 +146,9 @@ class _PostJobPageState extends ConsumerState<PostJobPage> {
   }
 
   Widget _label(String text) => Padding(
-        padding: const EdgeInsets.only(bottom: 6),
-        child: Text(text, style: const TextStyle(fontWeight: FontWeight.w700)),
-      );
+    padding: const EdgeInsets.only(bottom: 6),
+    child: Text(text, style: const TextStyle(fontWeight: FontWeight.w700)),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -148,8 +156,8 @@ class _PostJobPageState extends ConsumerState<PostJobPage> {
     final pageTitle = widget.isEdit
         ? 'Edit job'
         : widget.copyFromId != null
-            ? 'Duplicate job'
-            : 'Post a job';
+        ? 'Duplicate job'
+        : 'Post a job';
 
     if (sourceId != null && !_filled) {
       final jobs = ref.watch(myJobsProvider);

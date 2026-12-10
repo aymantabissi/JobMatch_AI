@@ -27,6 +27,7 @@ Application **web et Android** (Flutter), API **Node.js / Express**, service IA 
 ### Administrateur
 - Tableau de bord : utilisateurs par rôle, offres, candidatures, score de matching moyen, inscriptions des 14 derniers jours
 - Gestion des comptes : recherche, filtres, **suspension** (déconnexion immédiate, offres du recruteur fermées), réactivation, suppression avec toutes les données
+- **Validation des offres (anti-spam)** : chaque nouvelle offre d'un recruteur reste *en attente* (invisible pour les candidats) jusqu'à ce qu'un admin l'approuve ou la refuse avec un motif. Une offre approuvée dont le contenu est modifié repasse en vérification. Les offres importées (Remotive, Jooble) sont publiées directement.
 - **Modération des offres** : fermeture (le recruteur est notifié et ne peut pas la rouvrir ; l'import ne la rouvre pas), suppression des offres internes
 
 ### Sécurité

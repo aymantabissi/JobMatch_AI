@@ -8,6 +8,11 @@ const JOB_STATUSES = ['draft', 'open', 'closed'];
 // - others: imported from an official job API (apply on the original site)
 const JOB_SOURCES = ['internal', 'remotive', 'jooble'];
 
+// Anti-spam: a recruiter's job is reviewed by an admin before it is public.
+// Imported jobs (official APIs) and jobs created before this rule have no
+// "pending"/"rejected" value, so they count as approved.
+const MODERATION = ['pending', 'approved', 'rejected'];
+
 const jobSchema = new mongoose.Schema(
   {
     source: {
@@ -61,6 +66,10 @@ const jobSchema = new mongoose.Schema(
     // the original site, not the date we imported it)
     postedAt: { type: Date, default: Date.now, index: true },
 
+    moderation: { type: String, enum: MODERATION, default: 'approved', index: true },
+    rejectionReason: { type: String, trim: true, default: '' },
+    reviewedAt: { type: Date, default: null },
+
     // Closed by an admin (moderation): the recruiter can't reopen it and
     // the job import never reopens it
     blockedByAdmin: { type: Boolean, default: false },
@@ -77,7 +86,22 @@ jobSchema.index(
   { unique: true, partialFilterExpression: { externalId: { $type: 'string' } } }
 );
 
+/** Jobs everybody can see: open and approved. */
+const PUBLIC_FILTER = { status: 'open', moderation: { $nin: ['pending', 'rejected'] } };
+
+/** Approved (or older / imported job without a moderation value). */
+jobSchema.methods.isApproved = function () {
+  return this.moderation !== 'pending' && this.moderation !== 'rejected';
+};
+
+/** Visible to candidates and visitors (not a draft, approved). */
+jobSchema.methods.isVisible = function () {
+  return this.status !== 'draft' && this.isApproved();
+};
+
 module.exports = mongoose.model('Job', jobSchema);
+module.exports.PUBLIC_FILTER = PUBLIC_FILTER;
+module.exports.MODERATION = MODERATION;
 module.exports.JOB_TYPES = JOB_TYPES;
 module.exports.JOB_STATUSES = JOB_STATUSES;
 module.exports.JOB_SOURCES = JOB_SOURCES;

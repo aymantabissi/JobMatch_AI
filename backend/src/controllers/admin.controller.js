@@ -7,6 +7,7 @@ const { APPLICATION_STATUSES } = require('../utils/applicationStatus');
 const { deleteJobs, deleteUserAndData } = require('../utils/dataCleanup');
 const { isValidId } = require('../utils/formatters');
 const { notifyJobModerated } = require('../utils/notify');
+const { notifyCandidatesInBackground } = require('../utils/newMatches');
 
 const DAY = 24 * 60 * 60 * 1000;
 const SIGNUP_DAYS = 14; // length of the sign-ups chart
@@ -49,6 +50,15 @@ const formatAdminJob = (job) => ({
   source: job.source || 'internal',
   status: job.status,
   blockedByAdmin: Boolean(job.blockedByAdmin),
+  moderation: job.moderation || 'approved',
+  rejectionReason: job.rejectionReason || '',
+  // Everything the admin needs to judge the post
+  type: job.type,
+  remote: Boolean(job.remote),
+  salary: job.salary || '',
+  description: job.description,
+  requirements: job.requirements || [],
+  skills: job.skills || [],
   externalUrl: job.externalUrl || null,
   applicantsCount: job.applicantsCount || 0,
   postedAt: job.postedAt,
@@ -89,6 +99,7 @@ exports.stats = async (req, res) => {
       avgScore,
       signups,
       recentUsers,
+      pendingJobs,
     ] = await Promise.all([
       User.aggregate([{ $group: { _id: '$role', count: { $sum: 1 } } }]),
       User.countDocuments({ suspended: true }),
@@ -119,6 +130,7 @@ exports.stats = async (req, res) => {
         },
       ]),
       User.find().sort({ createdAt: -1 }).limit(5),
+      Job.countDocuments({ moderation: 'pending' }),
     ]);
 
     const roles = Object.fromEntries(roleCounts.map((r) => [r._id, r.count]));
@@ -151,7 +163,7 @@ exports.stats = async (req, res) => {
         twoFactor,
         newThisWeek: newUsers,
       },
-      jobs,
+      jobs: { ...jobs, pending: pendingJobs },
       applications: {
         total: Object.values(byStatus).reduce((a, b) => a + b, 0),
         newThisWeek: newApplications,
@@ -298,13 +310,16 @@ exports.deleteUser = async (req, res) => {
 // GET /api/admin/jobs?q=&source=internal|external&status=open|closed|draft&page=
 exports.listJobs = async (req, res) => {
   try {
-    const { q, source, status } = req.query;
+    const { q, source, status, moderation } = req.query;
     const filter = {};
 
     if (q) {
       const rx = new RegExp(escapeRegex(String(q).trim()), 'i');
       filter.$or = [{ title: rx }, { company: rx }, { location: rx }];
     }
+    if (moderation === 'approved') filter.moderation = { $nin: ['pending', 'rejected'] };
+    else if (moderation === 'pending' || moderation === 'rejected') filter.moderation = moderation;
+    else if (moderation) return res.status(400).json({ message: 'Modération invalide' });
     if (source === 'internal') filter.source = 'internal';
     else if (source === 'external') filter.source = { $ne: 'internal' };
     else if (source) return res.status(400).json({ message: 'Source invalide' });
@@ -319,7 +334,8 @@ exports.listJobs = async (req, res) => {
     const { page, limit, skip } = paging(req.query);
     const [jobs, total] = await Promise.all([
       Job.find(filter)
-        .sort({ postedAt: -1 })
+        // Review queue: oldest first (first come, first served)
+        .sort(moderation === 'pending' ? { createdAt: 1 } : { postedAt: -1 })
         .skip(skip)
         .limit(limit)
         .populate('recruiter', 'fullName email'),
@@ -401,6 +417,80 @@ exports.deleteJob = async (req, res) => {
     res.json({ message: 'Offre supprimée' });
   } catch (error) {
     console.error('Admin delete job error:', error);
+    res.status(500).json({ message: 'Erreur serveur' });
+  }
+};
+
+// ---------------------------------------------------------------------------
+// Review queue (anti-spam): recruiter jobs wait for an admin before going live
+// ---------------------------------------------------------------------------
+
+async function findJobToReview(req, res) {
+  if (!isValidId(req.params.id)) {
+    res.status(404).json({ message: 'Offre introuvable' });
+    return null;
+  }
+  const job = await Job.findById(req.params.id).populate('recruiter', 'fullName email');
+  if (!job) {
+    res.status(404).json({ message: 'Offre introuvable' });
+    return null;
+  }
+  if (job.source !== 'internal') {
+    res.status(400).json({ message: 'Les offres importées ne sont pas vérifiées ici' });
+    return null;
+  }
+  return job;
+}
+
+// POST /api/admin/jobs/:id/approve  -> public + matching candidates told
+exports.approveJob = async (req, res) => {
+  try {
+    const job = await findJobToReview(req, res);
+    if (!job) return;
+
+    const wasApproved = job.isApproved();
+    job.moderation = 'approved';
+    job.rejectionReason = '';
+    job.reviewedAt = new Date();
+    // Shown as "new" from the moment candidates can see it
+    if (!wasApproved) job.postedAt = new Date();
+    await job.save();
+
+    if (!wasApproved) {
+      await notifyJobModerated({ job, action: 'approved' });
+      notifyCandidatesInBackground([job]);
+    }
+
+    res.json({ message: 'Offre approuvée et publiée', job: formatAdminJob(job) });
+  } catch (error) {
+    console.error('Admin approve job error:', error);
+    res.status(500).json({ message: 'Erreur serveur' });
+  }
+};
+
+// POST /api/admin/jobs/:id/reject  { reason }  -> hidden, recruiter told why
+exports.rejectJob = async (req, res) => {
+  try {
+    const reason = String(req.body.reason || '').trim();
+    if (reason.length < 5 || reason.length > 500) {
+      return res
+        .status(400)
+        .json({ message: 'Expliquez la raison du refus (5 à 500 caractères)' });
+    }
+
+    const job = await findJobToReview(req, res);
+    if (!job) return;
+
+    job.moderation = 'rejected';
+    job.rejectionReason = reason;
+    job.reviewedAt = new Date();
+    await job.save();
+
+    await notifyJobModerated({ job, action: 'rejected', reason });
+
+    res.json({ message: 'Offre refusée', job: formatAdminJob(job) });
+  } catch (error) {
+    console.error('Admin reject job error:', error);
     res.status(500).json({ message: 'Erreur serveur' });
   }
 };

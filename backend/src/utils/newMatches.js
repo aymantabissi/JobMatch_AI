@@ -11,7 +11,8 @@ const STRONG_MATCH = 75; // only notify for really good matches
 const MAX_CANDIDATES = 300; // safety limit per run
 
 async function notifyCandidatesAboutNewJobs(jobs) {
-  const open = jobs.filter((j) => j && j.status === 'open');
+  // Only jobs candidates can see (open + approved by the team)
+  const open = jobs.filter((j) => j && j.status === 'open' && j.isApproved?.() !== false);
   if (!open.length) return { notified: 0 };
 
   // Candidates with at least one skill (others can't be matched)

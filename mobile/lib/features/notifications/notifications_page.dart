@@ -67,7 +67,7 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
           message: _unreadOnly
               ? 'You have read all your notifications.'
               : 'You will be notified here when something happens with '
-                  'your applications.',
+                    'your applications.',
         ),
       ];
     } else {
@@ -159,6 +159,14 @@ class _NotificationTile extends StatelessWidget {
     }
     if (n.type == 'new_matches') {
       return (AppColors.successSoft, AppColors.success, Icons.auto_awesome);
+    }
+    if (n.type == 'job_pending') {
+      // Admin: a recruiter's job waits for review
+      return (
+        AppColors.warningSoft,
+        AppColors.warning,
+        Icons.fact_check_outlined,
+      );
     }
     if (n.type == 'job_moderated') {
       // An admin closed / removed one of my jobs

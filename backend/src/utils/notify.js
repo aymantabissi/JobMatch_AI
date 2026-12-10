@@ -102,24 +102,66 @@ function notifyNewMatches({ userId, jobs }) {
 }
 
 /**
- * Recruiter: an admin closed or removed my job (moderation).
+ * Recruiter: the JobMatch team reviewed / closed / removed my job.
+ * action: approved | rejected | closed | removed
  * A removed job no longer exists, so no jobId / link to it.
  */
-function notifyJobModerated({ job, action }) {
+function notifyJobModerated({ job, action, reason = '' }) {
+  const t = `"${job.title}"`;
+  const content = {
+    approved: {
+      title: 'Your job post is live',
+      message: `${t} was approved by the JobMatch team and is now visible to candidates.`,
+    },
+    rejected: {
+      title: 'Your job post was not approved',
+      message: `${t} was not approved${reason ? `: ${reason}` : '.'} Edit it to send it again.`,
+    },
+    closed: {
+      title: 'Your job post was closed',
+      message: `${t} was closed by the JobMatch team. It no longer accepts applications.`,
+    },
+    removed: {
+      title: 'Your job post was removed',
+      message: `${t} was removed by the JobMatch team (it did not follow our rules).`,
+    },
+  }[action];
+  if (!content) return Promise.resolve();
+
   const removed = action === 'removed';
   return safeCreate({
-    user: job.recruiter,
+    user: job.recruiter?._id ?? job.recruiter,
     type: 'job_moderated',
-    title: removed ? 'Your job post was removed' : 'Your job post was closed',
-    message: removed
-      ? `"${job.title}" was removed by the JobMatch team (it did not follow our rules).`
-      : `"${job.title}" was closed by the JobMatch team. It no longer accepts applications.`,
+    ...content,
     link: removed ? '/recruiter/jobs' : `/recruiter/jobs/${job._id}`,
-    data: removed ? {} : { jobId: job._id, status: 'closed' },
+    data: removed ? {} : { jobId: job._id, status: action },
   });
 }
 
+/** Admins: a recruiter posted (or changed) a job that must be reviewed. */
+async function notifyAdminsJobToReview(job) {
+  try {
+    const User = require('../models/User');
+    const admins = await User.find({ role: 'admin', suspended: { $ne: true } }).distinct('_id');
+    await Promise.all(
+      admins.map((admin) =>
+        safeCreate({
+          user: admin,
+          type: 'job_pending',
+          title: 'New job to review',
+          message: `"${job.title}" at ${job.company} is waiting for approval.`,
+          link: '/admin/jobs?moderation=pending',
+          data: { jobId: job._id, status: 'pending' },
+        })
+      )
+    );
+  } catch (error) {
+    console.error('[notify]', error.message);
+  }
+}
+
 module.exports = {
+  notifyAdminsJobToReview,
   notifyJobModerated,
   notifyStatusChange,
   notifyNewApplication,
