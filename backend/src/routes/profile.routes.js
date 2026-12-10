@@ -8,6 +8,7 @@ const {
   deleteMyCv,
   myCvLink,
   parseMyCv,
+  myInsights,
 } = require('../controllers/profile.controller');
 const { protect, authorize } = require('../middleware/auth.middleware');
 const { handleCvUpload } = require('../middleware/upload.middleware');
@@ -48,6 +49,8 @@ router.post('/me/cv', handleCvUpload, uploadMyCv);
 router.delete('/me/cv', deleteMyCv);
 router.get('/me/cv-link', myCvLink);
 router.post('/me/cv/parse', parseMyCv);
+// AI career advice: what to improve, which skills to learn
+router.get('/me/insights', myInsights);
 
 
 module.exports = router;

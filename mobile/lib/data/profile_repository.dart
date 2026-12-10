@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/dio_client.dart';
 import '../models/candidate_profile.dart';
+import '../models/career_insights.dart';
 
 final profileRepositoryProvider = Provider<ProfileRepository>((ref) {
   return ProfileRepository(ref.read(dioProvider));
@@ -32,6 +33,20 @@ class ProfileRepository {
   Future<CandidateProfile> save(CandidateProfile profile) async {
     final response = await dio.put('/profile/me', data: profile.toJson());
     return _profile(response.data);
+  }
+
+  /// Only the skills (the rest of the profile is not touched).
+  Future<CandidateProfile> saveSkills(List<String> skills) async {
+    final response = await dio.put('/profile/me', data: {'skills': skills});
+    return _profile(response.data);
+  }
+
+  /// AI career advice: what to improve, which skills to learn.
+  Future<CareerInsights> insights() async {
+    final response = await dio.get('/profile/me/insights');
+    final data = response.data is Map ? response.data['insights'] : null;
+    if (data is! Map) throw Exception('Réponse serveur invalide.');
+    return CareerInsights.fromJson(Map<String, dynamic>.from(data));
   }
 
   /// Upload a PDF (bytes work on web and mobile).

@@ -11,6 +11,7 @@ import 'package:mobile/data/profile_repository.dart';
 import 'package:mobile/data/recruiter_repository.dart';
 import 'package:mobile/data/saved_job_repository.dart';
 import 'package:mobile/models/candidate_profile.dart';
+import 'package:mobile/models/career_insights.dart';
 import 'package:mobile/data/sample_jobs.dart';
 import 'package:mobile/features/recruiter/recruiter_widgets.dart';
 import 'package:mobile/main.dart';
@@ -395,6 +396,55 @@ class _FakeProfileRepository implements ProfileRepository {
     profile = p.copyWith(cv: profile.cv);
     return profile;
   }
+
+  @override
+  Future<CandidateProfile> saveSkills(List<String> skills) async {
+    profile = CandidateProfile(
+      headline: profile.headline,
+      skills: skills,
+      cv: profile.cv,
+    );
+    return profile;
+  }
+
+  /// What the ai-service "computed" from the open jobs
+  @override
+  Future<CareerInsights> insights() async => CareerInsights(
+    enoughProfile: true,
+    profileScore: 55,
+    checklist: const [
+      ProfileTip(
+        key: 'headline',
+        label: 'Headline',
+        done: true,
+        points: 15,
+        tip: '',
+      ),
+      ProfileTip(
+        key: 'about',
+        label: 'About you',
+        done: false,
+        points: 10,
+        tip: 'Write 2-3 sentences about what you do best.',
+      ),
+    ],
+    jobsAnalysed: 40,
+    relevantJobs: 8,
+    averageScore: 52,
+    strongMatches: 1,
+    skillGaps: [
+      if (!profile.skills.contains('Docker'))
+        const SkillGap(
+          skill: 'Docker',
+          jobs: 5,
+          share: 63,
+          averageGain: 12,
+          newStrongMatches: 2,
+          exampleJobs: ['DevOps Engineer · Atlas'],
+        ),
+    ],
+    strengths: const [(skill: 'Flutter', jobs: 6)],
+  );
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -1003,6 +1053,40 @@ void main() {
       expect(fakes.profile.saves, 1);
       expect(fakes.profile.profile.skills, ['Dart']);
       expect(fakes.profile.profile.headline, 'Flutter Developer');
+    });
+
+    testWidgets('[$name] candidate: AI advice, add a missing skill', (
+      tester,
+    ) async {
+      final fakes = await _pumpApp(tester, size, _candidate);
+
+      await tester.tap(find.text('Profile').last);
+      await tester.pumpAndSettle();
+
+      final open = find.text('See what to improve with AI');
+      await tester.ensureVisible(open);
+      await tester.pumpAndSettle();
+      await tester.tap(open);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Improve my profile'), findsOneWidget);
+      expect(find.text('Docker'), findsOneWidget);
+      expect(find.text('+12 pts'), findsOneWidget);
+      expect(
+        find.text('Asked by 5 of the 8 jobs that fit you'),
+        findsOneWidget,
+      );
+      expect(find.text('About you'), findsOneWidget);
+
+      final add = find.text('I know Docker — add it to my profile');
+      await tester.ensureVisible(add);
+      await tester.pumpAndSettle();
+      await tester.tap(add);
+      await tester.pumpAndSettle();
+
+      expect(fakes.profile.profile.skills, ['Docker']);
+      // Insights reloaded: Docker is no longer a gap
+      expect(find.text('Docker'), findsNothing);
     });
 
     testWidgets('[$name] candidate: fill profile from CV', (tester) async {

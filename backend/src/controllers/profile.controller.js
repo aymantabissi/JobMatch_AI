@@ -1,4 +1,10 @@
-const { parseCvBuffer, AiServiceError } = require('../utils/aiService');
+const {
+  parseCvBuffer,
+  careerInsights,
+  AiServiceError,
+} = require('../utils/aiService');
+const { profileForMatching, jobForMatching } = require('../utils/matching');
+const Job = require('../models/Job');
 
 const CandidateProfile = require('../models/CandidateProfile');
 const { formatProfile } = require('../utils/formatters');
@@ -192,6 +198,32 @@ exports.parseMyCv = async (req, res) => {
       return res.status(error.status).json({ message: error.message });
     }
     console.error('Parse CV error:', error);
+    res.status(500).json({ message: 'Erreur serveur' });
+  }
+};
+
+const INSIGHT_JOBS = 300; // newest open jobs analysed
+
+// GET /api/profile/me/insights  -> "Improve my profile" (AI career advice)
+exports.myInsights = async (req, res) => {
+  try {
+    const [profile, jobs] = await Promise.all([
+      CandidateProfile.findOne({ user: req.user._id }),
+      Job.find(Job.PUBLIC_FILTER).sort({ postedAt: -1 }).limit(INSIGHT_JOBS),
+    ]);
+
+    const insights = await careerInsights(
+      profileForMatching(profile),
+      jobs.map(jobForMatching),
+      Boolean(profile?.cv?.fileName)
+    );
+
+    res.json({ insights });
+  } catch (error) {
+    if (error instanceof AiServiceError) {
+      return res.status(error.status).json({ message: error.message });
+    }
+    console.error('Insights error:', error);
     res.status(500).json({ message: 'Erreur serveur' });
   }
 };

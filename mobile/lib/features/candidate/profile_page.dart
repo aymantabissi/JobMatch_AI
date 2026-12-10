@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/dio_client.dart';
@@ -698,6 +699,15 @@ class _StrengthCard extends StatelessWidget {
                 ],
               ),
             ),
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: FilledButton.tonalIcon(
+              onPressed: () => context.go('/candidate/insights'),
+              icon: const Icon(Icons.auto_awesome, size: 18),
+              label: const Text('See what to improve with AI'),
+            ),
+          ),
         ],
       ),
     );

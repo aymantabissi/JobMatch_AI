@@ -17,6 +17,7 @@ import '../features/auth/register_screen.dart';
 import '../features/auth/two_factor_login_page.dart';
 import '../features/auth/verify_email_page.dart';
 import '../features/candidate/candidate_home_page.dart';
+import '../features/candidate/career_insights_page.dart';
 import '../features/candidate/my_applications_page.dart';
 import '../features/candidate/profile_page.dart';
 import '../features/candidate/saved_jobs_page.dart';
@@ -126,6 +127,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: 'profile',
             builder: (context, state) => const ProfilePage(),
+          ),
+          GoRoute(
+            path: 'insights',
+            builder: (context, state) => const CareerInsightsPage(),
           ),
           GoRoute(
             path: 'saved',

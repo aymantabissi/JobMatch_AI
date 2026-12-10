@@ -105,4 +105,35 @@ async function recommendJobs(candidate, jobs, limit = 10) {
   };
 }
 
-module.exports = { parseCvBuffer, matchJobs, recommendJobs, AiServiceError };
+/**
+ * Career advice for one candidate ("Improve my profile"): profile
+ * checklist, skills the market asks for, simulated score gain per skill.
+ */
+async function careerInsights(candidate, jobs, hasCv) {
+  let response;
+  try {
+    response = await fetch(`${aiUrl()}/insights`, {
+      method: 'POST',
+      headers: aiHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ candidate, jobs, hasCv }),
+      // Runs the matching a few times (what-if simulation): a bit longer
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+  } catch (error) {
+    throw new AiServiceError("Le service d'analyse est indisponible", 503);
+  }
+
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new AiServiceError('Analyse du profil impossible', 502);
+  }
+  return data;
+}
+
+module.exports = {
+  parseCvBuffer,
+  matchJobs,
+  recommendJobs,
+  careerInsights,
+  AiServiceError,
+};

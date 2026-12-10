@@ -4,6 +4,7 @@ import secrets
 from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
+from app.services.career_insights import career_insights
 from app.services.cv_parser import extract_lines
 from app.services.matching_engine import has_enough_profile, match_jobs
 from app.services.profile_extractor import extract_profile
@@ -127,3 +128,24 @@ def recommendations(request: RecommendRequest):
 
     jobs = [job.model_dump() for job in request.jobs]
     return {"enoughProfile": True, "results": recommend(candidate, jobs, request.limit)}
+
+
+# ---------------------------------------------------------------------------
+# Career advice ("Improve my profile")
+# ---------------------------------------------------------------------------
+
+class InsightsRequest(BaseModel):
+    candidate: CandidateIn
+    jobs: list[JobIn] = Field(default_factory=list, max_length=300)
+    hasCv: bool = False
+
+
+@app.post("/insights", dependencies=protected)
+def insights(request: InsightsRequest):
+    """Profile checklist + skills the market asks for, with a what-if
+    simulation of the score gain for each missing skill."""
+    return career_insights(
+        request.candidate.model_dump(),
+        [job.model_dump() for job in request.jobs],
+        request.hasCv,
+    )
