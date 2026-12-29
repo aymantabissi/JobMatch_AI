@@ -101,6 +101,7 @@ exports.optionalAuth = async (req, res, next) => {
         user &&
         !user.tokenIsOutdated(decoded.iat) &&
         user.emailVerified !== false &&
+        //admin blokah 
         !user.suspended
       ) {
         req.user = user;

@@ -5,6 +5,7 @@ const Application = require('../models/Application');
 const CandidateProfile = require('../models/CandidateProfile');
 const Job = require('../models/Job');
 const Notification = require('../models/Notification');
+const PushSubscription = require('../models/PushSubscription');
 const SavedJob = require('../models/SavedJob');
 const User = require('../models/User');
 const { deleteCvIfUnused } = require('./cvFiles');
@@ -57,6 +58,7 @@ async function deleteUserAndData(user) {
   }
 
   await Notification.deleteMany({ user: user._id });
+  await PushSubscription.deleteMany({ user: user._id });
   await User.deleteOne({ _id: user._id });
   await freeCvFiles(cvFiles);
 }

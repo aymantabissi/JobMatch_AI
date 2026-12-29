@@ -2,6 +2,7 @@
 // A notification must NEVER break the main action (apply, status change…):
 // every function catches its own errors.
 const Notification = require('../models/Notification');
+const { sendPushToUser } = require('./push');
 
 // Candidate side: one message per new status
 const STATUS_MESSAGES = {
@@ -36,7 +37,15 @@ async function safeCreate(doc) {
     await Notification.create(doc);
   } catch (error) {
     console.error('[notify]', error.message);
+    return;
   }
+  // Also on the user's devices (Web Push). Not awaited: the push services
+  // can be slow and the main action must answer right away.
+  sendPushToUser(doc.user, {
+    title: doc.title,
+    body: doc.message,
+    link: doc.link || '/notifications',
+  });
 }
 
 /** Candidate: the recruiter moved my application to a new status. */

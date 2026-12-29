@@ -14,6 +14,7 @@ const recommendationRoutes = require('./routes/recommendation.routes');
 const recruiterRoutes = require('./routes/recruiter.routes');
 const accountRoutes = require('./routes/account.routes');
 const adminRoutes = require('./routes/admin.routes');
+const pushRoutes = require('./routes/push.routes');
 const corsPolicy = require('./middleware/cors.middleware');
 
 const app = express();
@@ -38,6 +39,7 @@ app.use('/api/recommendations', recommendationRoutes);
 app.use('/api/recruiter', recruiterRoutes);
 app.use('/api/account', accountRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/push', pushRoutes);
 
 app.use((req, res) => {
   res.status(404).json({ message: 'Route not found' });
