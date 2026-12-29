@@ -28,6 +28,7 @@ import '../features/recruiter/recruiter_home_page.dart';
 import '../features/recruiter/recruiter_jobs_page.dart';
 import '../models/application.dart';
 
+//list de pages can user enter to them without login 
 final publicRoutes = [
   '/onboarding',
   '/jobs', // browse jobs without an account
@@ -36,6 +37,8 @@ final publicRoutes = [
   '/forgot-password',
   '/login/2fa',
 ];
+
+//donne le page base une role 
 
 String homeForRole(String role) {
   switch (role) {
@@ -268,7 +271,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       return null;
     },
   );
-
+   // Kat-nettoyi refresh w router mnin l-provider ytms7.
   ref.onDispose(() {
     refresh.dispose();
     router.dispose();

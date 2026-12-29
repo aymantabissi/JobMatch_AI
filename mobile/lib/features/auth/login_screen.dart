@@ -70,6 +70,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       subtitle: 'Sign in to continue your job search.',
       child: Form(
         key: _formKey,
+        //bch tele y9tar7 une  mot de psss auot
         child: AutofillGroup(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -110,6 +111,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 alignment: Alignment.centerRight,
                 child: TextButton(
                   onPressed: () {
+                    //kat-jib l-AuthNotifier (l-class li fiha l-logique: login, logout, clearError).
                     ref.read(authProvider.notifier).clearError();
                     context.go('/forgot-password');
                   },

@@ -5,6 +5,9 @@ import '../core/dio_client.dart';
 import '../models/job.dart';
 import '../models/recommendation.dart';
 
+
+//Kay3ti instance dyal JobRepository mrbouta b dioProvider 
+//(l-client HTTP li fih base URL w l-interceptor li kay7ett l-token automatiquement).
 final jobRepositoryProvider = Provider<JobRepository>((ref) {
   return JobRepository(ref.read(dioProvider));
 });

@@ -10,6 +10,7 @@ import '../../core/validators.dart';
 import '../../data/auth_repository.dart';
 import '../../providers/auth_provider.dart';
 import '../../widgets/app_text_field.dart';
+import 'push_panel.dart';
 import 'two_factor_panel.dart';
 
 /// Account settings (candidates and recruiters):
@@ -40,6 +41,13 @@ class AccountSettingsPage extends ConsumerWidget {
                     ),
                     const SizedBox(height: 16),
                     const _PasswordSection(),
+                    const SizedBox(height: 16),
+                    const _Section(
+                      title: 'Browser notifications',
+                      subtitle:
+                          'Get alerts on this device, even when JobMatch is closed.',
+                      child: PushPanel(),
+                    ),
                     const SizedBox(height: 16),
                     _Section(
                       title: 'Two-factor authentication',

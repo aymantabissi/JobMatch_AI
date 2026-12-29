@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/app_user.dart';
 import '../data/auth_repository.dart';
+import '../data/push_repository.dart';
 import '../core/dio_client.dart';
 
 class AuthState {
@@ -142,6 +143,8 @@ class AuthNotifier extends Notifier<AuthState> {
 
   // LOGOUT
   Future<void> logout() async {
+    // Before the token is removed: the server must forget this browser
+    await ref.read(pushRepositoryProvider).forgetBrowser();
     await _repo.logout();
 
     state = const AuthState();
