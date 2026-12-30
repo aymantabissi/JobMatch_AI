@@ -1,0 +1,16 @@
+Mettez ici les captures d'écran du rapport, avec exactement ces noms.
+Tant qu'une image manque, le PDF affiche un cadre gris à sa place.
+
+  import-cv.png            Import du CV et profil pré-rempli
+  score-offre.png          Offre avec son score, compétences présentes et manquantes
+  recommandations.png      Section « Recommandé pour vous »
+  conseils.png             Page de conseils de carrière
+  admin-dashboard.png      Tableau de bord de l'administrateur
+  admin-moderation.png     File de modération des offres
+  accueil.png              Page d'accueil
+  connexion.png            Connexion et double authentification
+  liste-offres.png         Liste des offres avec leur score
+  recruteur-candidats.png  Candidats d'une offre classés par score
+  mes-candidatures.png     Suivi des candidatures du candidat
+
+Le logo de l'école est déjà là : logo-ecole.jpg

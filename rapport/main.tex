@@ -1,0 +1,785 @@
+% =====================================================================
+%  Rapport de projet : JobMatch AI
+%  Compilation : pdfLaTeX (Overleaf : Menu > Compiler > pdfLaTeX)
+%  Les captures d'écran vont dans le dossier images/ (voir \capture).
+% =====================================================================
+\documentclass[12pt,a4paper,oneside]{report}
+
+% ---------- Langue et police ----------
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+\usepackage{microtype}
+
+% ---------- Mise en page ----------
+\usepackage[a4paper,margin=2.5cm,headheight=15pt]{geometry}
+\usepackage{setspace}
+\onehalfspacing
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\setlist{itemsep=2pt,topsep=4pt}
+
+% ---------- Tableaux, figures, couleurs ----------
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage[table]{xcolor}
+\usepackage{caption}
+\captionsetup{font=small,labelfont=bf}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,shapes.geometric,fit,calc}
+
+% ---------- Code ----------
+\usepackage{listings}
+
+% ---------- Liens (en dernier) ----------
+\usepackage[hidelinks]{hyperref}
+
+% ---------- Couleurs du projet ----------
+\definecolor{navy}{HTML}{14213D}
+\definecolor{bleu}{HTML}{2F5FD0}
+\definecolor{jaune}{HTML}{F0B44C}
+\definecolor{gris}{HTML}{4A5568}
+\definecolor{fond}{HTML}{F3F4F7}
+\definecolor{codebg}{HTML}{F6F8FA}
+
+% ---------- Informations du projet (à vérifier) ----------
+\newcommand{\projet}{JobMatch AI}
+\newcommand{\ecoleSigle}{ESIAIM} % Le logo indique « ESIAI » : corriger ici si besoin
+\newcommand{\ecoleNom}{École Supérieure d'Ingénierie Appliquée et Innovation Privée}
+\newcommand{\annee}{2026--2027}
+\newcommand{\encadrant}{Karima AISSAOUI}
+\newcommand{\filiere}{[Filière / Niveau]}
+\newcommand{\module}{[Nom du module]}
+
+% ---------- Titres de chapitres ----------
+\titleformat{\chapter}[display]
+  {\normalfont\bfseries\color{navy}}
+  {\large\color{bleu}\MakeUppercase{\chaptertitlename}~\thechapter}
+  {6pt}
+  {\Huge}
+\titlespacing*{\chapter}{0pt}{0pt}{30pt}
+\titleformat{\section}{\normalfont\Large\bfseries\color{navy}}{\thesection}{1em}{}
+\titleformat{\subsection}{\normalfont\large\bfseries\color{navy}}{\thesubsection}{1em}{}
+
+% ---------- En-têtes ----------
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{gris}\projet}
+\fancyhead[R]{\small\color{gris}\leftmark}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\fancypagestyle{plain}{\fancyhf{}\fancyfoot[C]{\thepage}\renewcommand{\headrulewidth}{0pt}}
+
+% ---------- Style du code ----------
+\lstdefinelanguage{JavaScript}{
+  keywords={const,let,var,function,return,if,else,async,await,new,try,catch,throw,module,exports,require},
+  sensitive=true,
+  comment=[l]{//},
+  morecomment=[s]{/*}{*/},
+  morestring=[b]',
+  morestring=[b]",
+  morestring=[b]`
+}
+\lstset{
+  basicstyle=\ttfamily\small,
+  backgroundcolor=\color{codebg},
+  frame=single,
+  rulecolor=\color{black!15},
+  keywordstyle=\color{bleu}\bfseries,
+  commentstyle=\color{gris}\itshape,
+  stringstyle=\color{orange!70!black},
+  numbers=left,
+  numberstyle=\tiny\color{gris},
+  numbersep=8pt,
+  breaklines=true,
+  showstringspaces=false,
+  tabsize=2,
+  xleftmargin=1.5em,
+  framexleftmargin=1.5em,
+  captionpos=b,
+  extendedchars=true,
+  literate={é}{{\'e}}1 {è}{{\`e}}1 {ê}{{\^e}}1 {à}{{\`a}}1 {â}{{\^a}}1
+           {ç}{{\c{c}}}1 {ô}{{\^o}}1 {î}{{\^i}}1 {ù}{{\`u}}1 {É}{{\'E}}1
+}
+\renewcommand{\lstlistingname}{Code}
+\renewcommand{\lstlistlistingname}{Liste des extraits de code}
+
+% ---------- Capture d'écran (cadre vide tant que l'image manque) ----------
+% \capture[largeur]{fichier.png}{légende}
+\newcommand{\capture}[3][0.85]{%
+  \begin{figure}[H]
+    \centering
+    \IfFileExists{images/#2}%
+      {\includegraphics[width=#1\textwidth]{images/#2}}%
+      {\fcolorbox{black!30}{fond}{\parbox[c][5cm][c]{0.8\textwidth}{\centering\small\color{gris}
+        Capture d'écran à ajouter :\\[4pt]\texttt{images/#2}}}}
+    \caption{#3}
+  \end{figure}}
+
+% ---------- Styles TikZ ----------
+\tikzset{
+  boite/.style={draw=navy!60,fill=white,rounded corners=4pt,thick,minimum width=3.6cm,minimum height=1.4cm,align=center,font=\small},
+  cle/.style={boite,fill=navy,text=white,draw=navy},
+  fleche/.style={-{Stealth[length=3mm]},thick,draw=bleu},
+  etiquette/.style={font=\scriptsize\ttfamily,text=bleu,fill=white,inner sep=1pt},
+  cas/.style={ellipse,draw=navy!60,fill=fond,thick,minimum width=4.2cm,minimum height=0.9cm,font=\footnotesize,align=center,inner sep=1pt},
+  entite/.style={draw=navy!60,fill=white,thick,rounded corners=2pt,align=left,font=\scriptsize,inner sep=5pt}
+}
+% Acteur (bonhomme)
+\newcommand{\acteur}[3]{% \acteur{nom}{position}{libellé}
+  \begin{scope}[shift={(#2)}]
+    \draw[thick,navy] (0,0.55) circle (0.22);
+    \draw[thick,navy] (0,0.33) -- (0,-0.25) (-0.35,0.15) -- (0.35,0.15) (0,-0.25) -- (-0.28,-0.7) (0,-0.25) -- (0.28,-0.7);
+    \node[font=\small\bfseries,text=navy] at (0,-1.0) {#3};
+    \coordinate (#1) at (0,0);
+  \end{scope}}
+
+% =====================================================================
+\begin{document}
+
+% =========================== PAGE DE GARDE ===========================
+\begin{titlepage}
+  \centering
+  \IfFileExists{images/logo-ecole.jpg}{\includegraphics[width=0.45\textwidth]{images/logo-ecole.jpg}}{}\\[0.6cm]
+  {\large \ecoleNom}\\[0.2cm]
+  {\normalsize \filiere}\\[2.2cm]
+
+  {\large\color{bleu}\MakeUppercase{Rapport de projet}}\\[0.5cm]
+  {\color{navy}\rule{\linewidth}{1pt}}\\[0.4cm]
+  {\fontsize{34}{40}\selectfont\bfseries\color{navy} \projet}\\[0.3cm]
+  {\large Plateforme de recrutement avec matching intelligent\\ entre candidats et offres d'emploi}\\[0.2cm]
+  {\color{navy}\rule{\linewidth}{1pt}}\\[2cm]
+
+  \begin{minipage}[t]{0.48\textwidth}
+    \raggedright
+    {\color{bleu}\bfseries Réalisé par :}\\[4pt]
+    EJJAHEL Khalil\\
+    TABISSI Aymane\\
+    BENALI Oussama\\
+    AOUINTI Taha
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.42\textwidth}
+    \raggedleft
+    {\color{bleu}\bfseries Encadré par :}\\[4pt]
+    \encadrant
+  \end{minipage}
+
+  \vfill
+  {\large Année universitaire \annee}
+\end{titlepage}
+
+% =========================== PAGES LIMINAIRES ========================
+\pagenumbering{roman}
+
+\chapter*{Remerciements}
+\addcontentsline{toc}{chapter}{Remerciements}
+
+Nous tenons à remercier \encadrant{} pour son encadrement, sa disponibilité et ses conseils tout au long de ce projet.
+
+Nous remercions également l'ensemble de l'équipe pédagogique de l'\ecoleSigle{} pour la qualité de la formation qui nous a permis de mener ce travail à bien.
+
+Enfin, nous remercions toutes les personnes qui ont testé l'application et nous ont fait part de leurs retours.
+
+\chapter*{Résumé}
+\addcontentsline{toc}{chapter}{Résumé}
+
+Ce rapport présente \projet, une plateforme de recrutement qui rapproche les candidats et les offres d'emploi grâce à un score de compatibilité calculé et expliqué. Le candidat importe son CV au format PDF ; le système en extrait automatiquement le profil, calcule un score de 0 à 100 pour chaque offre, recommande les offres les plus pertinentes et propose des conseils de carrière mesurés par simulation. Le recruteur publie des offres et consulte ses candidats classés par score. Un administrateur supervise la plateforme et valide les offres avant leur publication.
+
+L'application repose sur trois services : une application Flutter (web et Android), une API Node.js/Express et un service d'intelligence artificielle en Python/FastAPI, avec une base MongoDB Atlas. Le moteur de score combine les compétences, la similarité textuelle TF-IDF et la localisation, et il est entièrement codé par l'équipe, sans bibliothèque d'apprentissage automatique. Une attention particulière a été portée à la sécurité : vérification de l'email, double authentification TOTP, codes hachés, limitation des requêtes et invalidation des sessions.
+
+\medskip
+\noindent\textbf{Mots-clés :} recrutement, matching, TF-IDF, Flutter, Node.js, FastAPI, MongoDB, authentification à deux facteurs.
+
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+
+This report presents \projet, a recruitment platform that connects candidates and job offers through an explainable compatibility score. Candidates upload their CV as a PDF; the system extracts their profile, computes a score from 0 to 100 for every job, recommends the most relevant offers and gives career advice measured by simulation. Recruiters publish jobs and see their applicants ranked by score, while an administrator moderates job offers before publication.
+
+The application is built on three services: a Flutter application (web and Android), a Node.js/Express API and a Python/FastAPI AI service, backed by MongoDB Atlas. The matching engine combines skills, TF-IDF text similarity and location, and was written from scratch by the team. Security includes email verification, TOTP two-factor authentication, hashed codes, rate limiting and session invalidation.
+
+\medskip
+\noindent\textbf{Keywords:} recruitment, matching, TF-IDF, Flutter, Node.js, FastAPI, MongoDB, two-factor authentication.
+
+\tableofcontents
+\listoffigures
+\listoftables
+\lstlistoflistings
+
+\chapter*{Liste des abréviations}
+\addcontentsline{toc}{chapter}{Liste des abréviations}
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+\textbf{Sigle} & \textbf{Signification} \\
+\midrule
+API & Application Programming Interface \\
+APK & Android Package Kit \\
+CORS & Cross-Origin Resource Sharing \\
+CV & Curriculum Vitae \\
+HTTPS & HyperText Transfer Protocol Secure \\
+JWT & JSON Web Token \\
+REST & Representational State Transfer \\
+SMTP & Simple Mail Transfer Protocol \\
+TF-IDF & Term Frequency -- Inverse Document Frequency \\
+TOTP & Time-based One-Time Password \\
+2FA & Two-Factor Authentication (double authentification) \\
+UML & Unified Modeling Language \\
+\bottomrule
+\end{tabularx}
+
+\clearpage
+\pagenumbering{arabic}
+
+% =========================== INTRODUCTION ============================
+\chapter*{Introduction générale}
+\addcontentsline{toc}{chapter}{Introduction générale}
+\markboth{Introduction générale}{}
+
+La recherche d'emploi et le recrutement restent des processus longs. Un candidat parcourt de nombreuses annonces sans savoir lesquelles correspondent réellement à son profil, et un recruteur lit les candidatures une par une pour repérer les bons profils. Des deux côtés, il manque une mesure claire et compréhensible de l'adéquation entre un CV et une offre.
+
+L'objectif de ce projet est de concevoir et de réaliser \projet, une plateforme qui calcule automatiquement un score de compatibilité entre chaque profil et chaque offre, et qui explique ce score : compétences présentes, compétences manquantes, part de chaque critère. Autour de ce moteur, la plateforme offre un parcours complet pour les candidats, les recruteurs et les administrateurs.
+
+Ce rapport est organisé en cinq chapitres. Le premier présente le contexte et le cahier des charges. Le deuxième détaille l'analyse et la conception. Le troisième est consacré au moteur d'intelligence artificielle. Le quatrième décrit la réalisation, la sécurité et les interfaces. Le cinquième traite du déploiement. Nous terminons par une conclusion et des perspectives.
+
+% =========================== CHAPITRE 1 ==============================
+\chapter{Contexte et cahier des charges}
+
+\section{Problématique}
+Les plateformes d'emploi classiques proposent des listes d'offres filtrées par mots-clés. Elles ne disent pas au candidat \emph{à quel point} une offre lui correspond, ni \emph{pourquoi}. De son côté, le recruteur doit comparer manuellement chaque candidature aux compétences demandées.
+
+Nous nous sommes donc posé la question suivante : \emph{comment mesurer automatiquement, et de manière explicable, l'adéquation entre un profil et une offre d'emploi, puis en tirer des recommandations et des conseils utiles ?}
+
+\section{Objectifs du projet}
+\begin{itemize}
+  \item Extraire automatiquement le profil d'un candidat à partir de son CV au format PDF.
+  \item Calculer un score de compatibilité de 0 à 100 entre un profil et une offre, détaillé par critère.
+  \item Recommander les offres les plus pertinentes à chaque candidat.
+  \item Conseiller le candidat sur les compétences à acquérir, en mesurant leur effet sur ses scores.
+  \item Permettre aux recruteurs de publier des offres et de classer leurs candidats.
+  \item Offrir à un administrateur les outils pour superviser la plateforme et modérer les offres.
+  \item Proposer des offres réelles, importées depuis des API d'emploi officielles.
+  \item Garantir la sécurité des comptes et des données.
+\end{itemize}
+
+\section{Acteurs}
+\begin{table}[H]
+\centering
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+\textbf{Acteur} & \textbf{Rôle} \\
+\midrule
+Candidat & Recherche un emploi, importe son CV, consulte ses scores, postule et suit ses candidatures. \\
+Recruteur & Publie des offres et gère les candidatures reçues. \\
+Administrateur & Supervise la plateforme, gère les comptes et valide les offres. \\
+Système externe & API Remotive et Jooble (offres), Brevo et Resend (emails). \\
+\bottomrule
+\end{tabularx}
+\caption{Acteurs de la plateforme}
+\end{table}
+
+\section{Besoins fonctionnels}
+
+\subsection{Candidat}
+\begin{itemize}
+  \item S'inscrire, vérifier son email et se connecter, avec double authentification optionnelle.
+  \item Importer son CV pour remplir automatiquement son profil, puis le modifier.
+  \item Consulter les offres avec leur score de match et les compétences présentes ou manquantes.
+  \item Recevoir des recommandations et des conseils de carrière.
+  \item Postuler, sauvegarder une offre, suivre et retirer ses candidatures.
+  \item Recevoir des notifications (dans l'application et dans le navigateur).
+\end{itemize}
+
+\subsection{Recruteur}
+\begin{itemize}
+  \item Créer, modifier, dupliquer et fermer ses offres (brouillon, ouverte, fermée).
+  \item Voir les candidats de chaque offre classés par score.
+  \item Faire avancer une candidature : reçue, en revue, présélectionnée, entretien, offre, embauche ou refus.
+  \item Consulter les statistiques de ses recrutements.
+\end{itemize}
+
+\subsection{Administrateur}
+\begin{itemize}
+  \item Consulter un tableau de bord de la plateforme.
+  \item Rechercher, suspendre et supprimer des comptes.
+  \item Valider ou refuser les offres des recruteurs avant leur publication ; fermer ou supprimer une offre.
+\end{itemize}
+
+\section{Besoins non fonctionnels}
+\begin{itemize}
+  \item \textbf{Sécurité :} mots de passe et codes hachés, double authentification, limitation des requêtes, protection du service d'IA par clé.
+  \item \textbf{Explicabilité :} chaque score doit pouvoir être justifié auprès de l'utilisateur.
+  \item \textbf{Disponibilité :} l'application doit rester utilisable même si le service d'IA ne répond pas (sans les scores).
+  \item \textbf{Portabilité :} un seul code pour le web et Android.
+  \item \textbf{Ergonomie :} interface responsive, en français.
+\end{itemize}
+
+% =========================== CHAPITRE 2 ==============================
+\chapter{Analyse et conception}
+
+\section{Diagramme de cas d'utilisation}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[scale=0.95,every node/.style={transform shape}]
+  % Système
+  \draw[thick,navy!50,rounded corners=6pt] (-3.6,-6.6) rectangle (3.6,4.6);
+  \node[font=\small\bfseries,text=navy] at (0,4.25) {Plateforme \projet};
+
+  % Cas
+  \node[cas] (c1) at (0,3.4) {S'authentifier\\(email, 2FA)};
+  \node[cas] (c2) at (0,2.2) {Importer son CV};
+  \node[cas] (c3) at (0,1.0) {Consulter les offres\\et leur score};
+  \node[cas] (c4) at (0,-0.2) {Recevoir recommandations\\et conseils};
+  \node[cas] (c5) at (0,-1.4) {Postuler et suivre\\ses candidatures};
+  \node[cas] (c6) at (0,-2.6) {Publier une offre};
+  \node[cas] (c7) at (0,-3.8) {Gérer les candidatures\\reçues};
+  \node[cas] (c8) at (0,-5.0) {Modérer offres\\et comptes};
+  \node[cas] (c9) at (0,-6.0) {Consulter le tableau de bord};
+
+  % Acteurs
+  \acteur{cand}{-6,1.6}{Candidat}
+  \acteur{rec}{6,-1.6}{Recruteur}
+  \acteur{adm}{-6,-4.6}{Administrateur}
+
+  \foreach \c in {c1,c2,c3,c4,c5} \draw[navy!60] (cand) -- (\c.west);
+  \foreach \c in {c1,c6,c7} \draw[navy!60] (rec) -- (\c.east);
+  \foreach \c in {c1,c8,c9} \draw[navy!60] (adm) -- (\c.west);
+\end{tikzpicture}
+\caption{Diagramme de cas d'utilisation}
+\end{figure}
+
+\section{Architecture générale}
+La plateforme est découpée en trois services indépendants qui communiquent en HTTPS. L'application ne s'adresse qu'au backend ; le backend porte toutes les règles métier et appelle le service d'IA avec une clé secrète partagée.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=1.2cm and 1.6cm]
+  \node[boite] (app) {\textbf{Application}\\Flutter\\(web, Android)};
+  \node[cle, right=of app] (api) {\textbf{Backend}\\Node.js · Express};
+  \node[boite, right=of api] (ia) {\textbf{Service IA}\\Python · FastAPI};
+  \node[boite, below=of api] (db) {\textbf{MongoDB Atlas}\\données + CV (GridFS)};
+  \node[boite, below=of app] (ext) {\textbf{Remotive · Jooble}\\offres réelles};
+  \node[boite, below=of ia] (mail) {\textbf{Brevo · Resend}\\emails};
+
+  \draw[fleche] (app) -- node[etiquette,above]{HTTPS + JWT} (api);
+  \draw[fleche] (api) -- node[etiquette,above]{X-Api-Key} (ia);
+  \draw[fleche] (api) -- node[etiquette,right]{Mongoose} (db);
+  \draw[fleche] (api.south west) -- node[etiquette,above left]{import 6 h} (ext.north east);
+  \draw[fleche] (api.south east) -- node[etiquette,above right]{HTTPS} (mail.north west);
+\end{tikzpicture}
+\caption{Architecture de la plateforme}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Application (Flutter) :} interface utilisateur ; état géré avec Riverpod, navigation avec go\_router, appels HTTP avec Dio.
+  \item \textbf{Backend (Node.js/Express) :} API REST, authentification, règles métier, notifications, import des offres.
+  \item \textbf{Service IA (Python/FastAPI) :} lecture des CV, calcul des scores, recommandations, conseils de carrière.
+  \item \textbf{MongoDB Atlas :} stockage des données ; les fichiers CV sont stockés avec GridFS.
+\end{itemize}
+
+Si le service d'IA est indisponible, le backend renvoie les offres sans score : la plateforme reste utilisable.
+
+\section{Modèle de données}
+La base MongoDB contient huit collections principales.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=0.9cm and 1.1cm]
+  \node[entite] (user) {\textbf{User}\\\rule{2.8cm}{0.3pt}\\fullName, email\\password (haché)\\role, companyName\\emailVerified\\twoFactorEnabled\\suspended};
+  \node[entite, right=of user] (job) {\textbf{Job}\\\rule{2.8cm}{0.3pt}\\source, recruiter\\title, company\\location, remote\\skills, status\\moderation\\applicantsCount};
+  \node[entite, right=of job] (app) {\textbf{Application}\\\rule{2.8cm}{0.3pt}\\job, candidate\\recruiter, status\\cv, coverLetter\\matchScore\\matchedSkills\\history};
+  \node[entite, below=of user] (prof) {\textbf{CandidateProfile}\\\rule{2.8cm}{0.3pt}\\user, headline\\location, about\\skills\\experience\\education, cv};
+  \node[entite, below=of job] (notif) {\textbf{Notification}\\\rule{2.8cm}{0.3pt}\\user, type\\title, message\\link, read};
+  \node[entite, below=of app] (saved) {\textbf{SavedJob}\\\rule{2.8cm}{0.3pt}\\candidate, job};
+
+  \draw[navy!60,thick] (user) -- node[etiquette,above]{1..*} (job);
+  \draw[navy!60,thick] (job) -- node[etiquette,above]{1..*} (app);
+  \draw[navy!60,thick] (user) -- node[etiquette,left]{1..1} (prof);
+  \draw[navy!60,thick] (user.south east) -- (notif.north west);
+  \draw[navy!60,thick] (job.south east) -- (saved.north west);
+\end{tikzpicture}
+\caption{Principales collections et leurs relations}
+\end{figure}
+
+Deux collections techniques complètent le modèle : \texttt{PushSubscription} (abonnements aux notifications du navigateur) et \texttt{SyncState} (date et résultat du dernier import d'offres par fournisseur).
+
+\section{Cycle de vie d'une candidature}
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=0.45cm,
+  etat/.style={draw=navy!60,fill=fond,rounded corners=8pt,thick,font=\scriptsize,minimum height=0.8cm,inner sep=4pt}]
+  \node[etat] (s1) {Reçue};
+  \node[etat, right=of s1] (s2) {En revue};
+  \node[etat, right=of s2] (s3) {Présélection};
+  \node[etat, right=of s3] (s4) {Entretien};
+  \node[etat, right=of s4] (s5) {Offre};
+  \node[etat, right=of s5, fill=bleu!20] (s6) {Embauche};
+  \node[etat, below=1.1cm of s3, fill=red!10] (rej) {Refusée};
+  \node[etat, below=1.1cm of s1, fill=gray!15] (wd) {Retirée};
+  \foreach \a/\b in {s1/s2,s2/s3,s3/s4,s4/s5,s5/s6} \draw[fleche] (\a) -- (\b);
+  \draw[fleche,draw=gray] (s2.south) |- (rej.west);
+  \draw[fleche,draw=gray] (s4.south) |- (rej.east);
+  \draw[fleche,draw=gray] (s1) -- (wd);
+\end{tikzpicture}
+\caption{États d'une candidature}
+\end{figure}
+
+Les états « embauche », « refusée » et « retirée » sont finaux : plus rien ne peut changer ensuite. Le candidat peut retirer sa candidature tant qu'elle n'est pas dans un état final.
+
+\section{Principales routes de l'API}
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+\textbf{Préfixe} & \textbf{Rôle} \\
+\midrule
+\texttt{/api/auth} & Inscription, connexion, 2FA, vérification de l'email, mot de passe oublié \\
+\texttt{/api/jobs} & Liste, détail, création et modification des offres \\
+\texttt{/api/applications} & Candidatures et changement de statut \\
+\texttt{/api/profile} & Profil candidat, import du CV, conseils de carrière \\
+\texttt{/api/recommendations} & Offres recommandées \\
+\texttt{/api/saved-jobs} & Offres sauvegardées \\
+\texttt{/api/recruiter} & Statistiques et candidats du recruteur \\
+\texttt{/api/notifications} & Notifications dans l'application \\
+\texttt{/api/admin} & Tableau de bord, comptes, modération des offres \\
+\texttt{/api/account} & Paramètres du compte, 2FA, suppression \\
+\bottomrule
+\end{tabularx}
+\caption{Organisation de l'API REST}
+\end{table}
+
+% =========================== CHAPITRE 3 ==============================
+\chapter{Le moteur d'intelligence artificielle}
+
+Le service d'IA est écrit en Python avec FastAPI. Il n'utilise aucune bibliothèque d'apprentissage automatique : la similarité TF-IDF et le calcul des scores sont codés par l'équipe. Seule la bibliothèque \texttt{pdfplumber} est utilisée pour lire le texte des PDF. Le service n'accepte que les requêtes du backend, grâce à une clé partagée.
+
+\begin{lstlisting}[language=Python,caption={Protection du service d'IA par clé partagée}]
+def require_api_key(x_api_key: str | None = Header(default=None)):
+    """In production (AI_SERVICE_KEY set) only the backend may call us."""
+    expected = os.environ.get("AI_SERVICE_KEY")
+    if expected and not (x_api_key and secrets.compare_digest(x_api_key, expected)):
+        raise HTTPException(401, "Invalid API key")
+\end{lstlisting}
+
+\section{Extraction du profil à partir du CV}
+L'extraction se fait en quatre étapes :
+\begin{enumerate}
+  \item \textbf{Lecture du PDF :} \texttt{pdfplumber} donne chaque mot avec sa position, sa police et sa taille. Les mots sont regroupés en lignes, dans l'ordre de lecture (cinq pages au maximum).
+  \item \textbf{Repérage des sections :} les titres usuels (Expérience, Formation, Compétences\dots) sont reconnus en français et en anglais. Le texte en gras ou en grande taille aide à identifier le nom et les intitulés.
+  \item \textbf{Normalisation des compétences :} un dictionnaire unifie les variantes, par exemple « React.js » et « react » deviennent « React ».
+  \item \textbf{Profil pré-rempli :} titre, expériences, formations et compétences sont proposés au candidat, qui vérifie avant d'enregistrer.
+\end{enumerate}
+
+\capture{import-cv.png}{Import du CV et profil pré-rempli}
+
+\section{Calcul du score de match}
+
+\subsection{Formule}
+Pour un candidat $c$ et une offre $o$, le score combine trois critères notés entre 0 et 1 :
+\[
+\text{score}(c,o) = 100 \times \left( 0{,}60\, S_{\text{comp}} + 0{,}30\, S_{\text{texte}} + 0{,}10\, S_{\text{loc}} \right)
+\]
+Si l'offre ne liste aucune compétence, la formule devient $100 \times (0{,}75\, S_{\text{texte}} + 0{,}25\, S_{\text{loc}})$.
+
+\begin{table}[H]
+\centering
+\begin{tabularx}{\textwidth}{@{}lcX@{}}
+\toprule
+\textbf{Critère} & \textbf{Poids} & \textbf{Calcul} \\
+\midrule
+Compétences $S_{\text{comp}}$ & 60\,\% & Part des compétences de l'offre que le candidat possède. \\
+Texte $S_{\text{texte}}$ & 30\,\% & Similarité TF-IDF entre le profil et l'offre, ramenée à 1 à partir de 0,35. \\
+Localisation $S_{\text{loc}}$ & 10\,\% & 1 si l'offre est en télétravail ou dans la ville du candidat, 0,5 si la ville est inconnue, 0 sinon. \\
+\bottomrule
+\end{tabularx}
+\caption{Critères du score de match}
+\end{table}
+
+La similarité cosinus entre un CV et une offre dépasse rarement 0,35, même pour un très bon profil. Nous considérons donc qu'une similarité de 0,35 ou plus correspond déjà à une note maximale pour ce critère.
+
+\subsection{Similarité TF-IDF}
+Le texte du profil (titre, présentation, compétences, expériences, formations) est comparé au texte de chaque offre (titre, description, exigences, compétences). Après normalisation (minuscules, accents retirés, mots vides français et anglais supprimés), chaque texte devient un vecteur TF-IDF :
+\[
+w(t,d) = \bigl(1 + \ln \mathrm{tf}(t,d)\bigr) \times \left( \ln\frac{1+N}{1+\mathrm{df}(t)} + 1 \right)
+\]
+où $\mathrm{tf}(t,d)$ est le nombre d'occurrences du mot $t$ dans le document $d$, $N$ le nombre de documents et $\mathrm{df}(t)$ le nombre de documents qui contiennent $t$. Un mot rare comme « kubernetes » pèse donc plus qu'un mot courant. La similarité est le cosinus entre les deux vecteurs.
+
+\begin{lstlisting}[language=Python,caption={Vecteurs TF-IDF et similarité cosinus}]
+def _tfidf_vectors(docs: list[list[str]]) -> list[dict[str, float]]:
+    n = len(docs)
+    df = Counter()  # in how many documents each word appears
+    for tokens in docs:
+        df.update(set(tokens))
+    vectors = []
+    for tokens in docs:
+        tf = Counter(tokens)
+        vectors.append({
+            word: (1 + math.log(count)) * (math.log((1 + n) / (1 + df[word])) + 1)
+            for word, count in tf.items()
+        })
+    return vectors
+
+def _cosine(a, b) -> float:
+    dot = sum(value * b.get(word, 0.0) for word, value in a.items())
+    norm_a = math.sqrt(sum(v * v for v in a.values()))
+    norm_b = math.sqrt(sum(v * v for v in b.values()))
+    return dot / (norm_a * norm_b) if norm_a and norm_b else 0.0
+\end{lstlisting}
+
+\subsection{Combinaison et explication}
+Le résultat renvoyé pour chaque offre contient le score global, la note de chaque critère, et la liste des compétences trouvées et manquantes. C'est ce qui rend le score explicable.
+
+\begin{lstlisting}[language=Python,caption={Combinaison des critères (extrait de \texttt{matching\_engine.py})}]
+parts = {
+    "skills": len(matched) / len(job_skills) if job_skills else 0.0,
+    "text": min(1.0, text_sim / TEXT_FULL),
+    "location": _location_score(candidate.get("location", ""), job),
+}
+weights = WEIGHTS_WITH_SKILLS if job_skills else WEIGHTS_NO_SKILLS
+score = sum(parts[k] * w for k, w in weights.items())
+
+results.append({
+    "jobId": job.get("id"),
+    "score": round(score * 100),
+    "matchedSkills": matched[:15],
+    "missingSkills": missing[:15],
+    "breakdown": {k: round(v * 100) for k, v in parts.items()},
+})
+\end{lstlisting}
+
+\capture{score-offre.png}{Offre avec son score, compétences présentes et manquantes}
+
+\section{Recommandations}
+Les recommandations réutilisent le même moteur de score, puis appliquent quatre règles :
+\begin{enumerate}
+  \item garder seulement les offres avec un score d'au moins 40 sur 100 ;
+  \item écarter les offres auxquelles le candidat a déjà postulé ;
+  \item ajouter un bonus de fraîcheur, jusqu'à 5 points, pour une offre publiée il y a moins de 7 jours ;
+  \item assurer la diversité : au plus 2 offres par entreprise, sans doublon (même titre dans la même entreprise).
+\end{enumerate}
+
+\capture{recommandations.png}{Section « Recommandé pour vous »}
+
+\section{Conseils de carrière}
+Le module de conseils aide le candidat à améliorer son profil en trois étapes :
+\begin{enumerate}
+  \item \textbf{Checklist du profil, sur 100 points :} titre recherché (15), au moins cinq compétences (25), expérience (20), formation (10), présentation (10), ville (10), CV importé (10).
+  \item \textbf{Analyse du marché :} parmi les offres qui correspondent au candidat (score d'au moins 35, soixante offres au plus), les compétences les plus demandées qu'il ne possède pas encore.
+  \item \textbf{Simulation :} pour chaque compétence manquante, les scores sont recalculés comme si le candidat la possédait. On mesure le gain moyen et le nombre d'offres qui deviennent des matchs forts (score d'au moins 70).
+\end{enumerate}
+Le conseil est donc mesuré par le moteur lui-même, et non supposé.
+
+\capture{conseils.png}{Page de conseils de carrière}
+
+% =========================== CHAPITRE 4 ==============================
+\chapter{Réalisation}
+
+\section{Technologies utilisées}
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}lXX@{}}
+\toprule
+\textbf{Partie} & \textbf{Technologies} & \textbf{Rôle} \\
+\midrule
+Application & Flutter, Riverpod, go\_router, Dio & Interface web et Android \\
+Backend & Node.js, Express 5, Mongoose, JWT, web-push & API REST, règles métier, sécurité, notifications \\
+Service IA & Python, FastAPI, pdfplumber & Lecture des CV, score, recommandations, conseils \\
+Base de données & MongoDB Atlas, GridFS & Données et fichiers CV \\
+Services externes & Remotive, Jooble, Brevo, Resend & Offres réelles, envoi des emails \\
+Hébergement & Railway, Vercel & Backend, service IA, application web \\
+\bottomrule
+\end{tabularx}
+\caption{Technologies utilisées}
+\end{table}
+
+\section{Authentification}
+
+\subsection{Inscription et vérification de l'email}
+À l'inscription, l'utilisateur choisit le rôle candidat ou recruteur ; le rôle administrateur ne peut pas être choisi et se crée côté serveur. Un code aléatoire à six chiffres est envoyé par email. Il est stocké haché (SHA-256), expire après 15 minutes et accepte au plus 5 essais. Tant que l'email n'est pas vérifié, le middleware d'authentification bloque toutes les routes sauf celles du compte.
+
+\subsection{Connexion et double authentification}
+Le mot de passe est comparé à son hash bcrypt. Si la double authentification est activée, le serveur ne crée pas encore la session : il renvoie un jeton temporaire, valable 5 minutes, qui permet seulement d'envoyer le code. Le code vient d'une application d'authentification (TOTP) ou d'un code de secours à usage unique.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[font=\small]
+  \node[boite,minimum width=2.6cm] (u) at (0,0) {Utilisateur};
+  \node[cle,minimum width=2.6cm] (s) at (8,0) {Backend};
+  \draw[navy!40,dashed] (u.south) -- ++(0,-7.2);
+  \draw[navy!40,dashed] (s.south) -- ++(0,-7.2);
+  \draw[fleche] (0,-1.2) -- node[above,font=\scriptsize]{email + mot de passe} (8,-1.2);
+  \draw[fleche,draw=gray] (8,-2.2) -- node[above,font=\scriptsize]{jeton temporaire 2FA (5 min)} (0,-2.2);
+  \draw[fleche] (0,-3.4) -- node[above,font=\scriptsize]{jeton temporaire + code à 6 chiffres} (8,-3.4);
+  \node[draw=navy!40,fill=fond,font=\scriptsize,align=center] at (8,-4.6) {vérifie le code TOTP\\(anti-rejeu)};
+  \draw[fleche,draw=gray] (8,-5.8) -- node[above,font=\scriptsize]{jeton de session JWT} (0,-5.8);
+  \draw[fleche] (0,-6.8) -- node[above,font=\scriptsize]{requêtes avec Authorization: Bearer} (8,-6.8);
+\end{tikzpicture}
+\caption{Connexion avec double authentification}
+\end{figure}
+
+\subsection{Session et contrôle d'accès}
+Le jeton JWT contient l'identifiant et le rôle de l'utilisateur. À chaque requête, le middleware vérifie la signature, refuse les jetons à usage spécial (2FA, liens de CV), vérifie que le compte existe, que le jeton est postérieur au dernier changement de mot de passe, et que l'email est vérifié. Un second middleware contrôle le rôle (candidat, recruteur, administrateur).
+
+\begin{lstlisting}[language=JavaScript,caption={Invalidation des sessions après un changement de mot de passe}]
+// Password changed after this token was created: log in again
+if (user.tokenIsOutdated(decoded.iat)) {
+  return res.status(401).json({
+    message: 'Session expirée, reconnectez-vous',
+  });
+}
+\end{lstlisting}
+
+\section{Sécurité}
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{4.2cm}X@{}}
+\toprule
+\textbf{Risque} & \textbf{Protection mise en place} \\
+\midrule
+Vol de la base de données & Mots de passe hachés avec bcrypt ; codes stockés en SHA-256 ; secret TOTP chiffré en AES-256-GCM \\
+Deviner un code & Expiration après 15 minutes, 5 essais au maximum, comparaison à temps constant \\
+Attaque par force brute & Limitation des requêtes sur la connexion et sur les codes \\
+Réutiliser un code 2FA & Anti-rejeu : un même code TOTP n'est accepté qu'une fois \\
+Session volée & Jetons JWT invalidés dès que le mot de passe change \\
+Énumération des comptes & Même message, qu'un compte existe ou non \\
+Offres frauduleuses & Validation par un administrateur avant publication \\
+Compte malveillant & Suspension par un administrateur \\
+Appels directs au service IA & Clé partagée entre le backend et le service d'IA \\
+En-têtes et origines & helmet pour les en-têtes HTTP, liste de sites autorisés (CORS) \\
+\bottomrule
+\end{tabularx}
+\caption{Mesures de sécurité}
+\end{table}
+
+\section{Import automatique des offres}
+Le backend importe des offres réelles depuis les API officielles de Remotive et de Jooble. Chaque fournisseur est appelé au plus une fois toutes les 6 heures, soit 4 appels par jour, la limite demandée par Remotive. La date du dernier import est enregistrée dans MongoDB, ce qui évite des appels en trop après un redémarrage. Les offres sont identifiées par leur source et leur identifiant externe, ce qui empêche les doublons, et les offres expirées sont supprimées. Après un import, les candidats compatibles sont notifiés.
+
+Une offre interne se postule dans l'application ; une offre importée se postule sur le site d'origine.
+
+\section{Notifications}
+Les notifications sont créées dans l'application (changement de statut d'une candidature, nouvelle offre compatible, décision de modération). Elles sont aussi envoyées au navigateur avec le standard Web Push, sans Firebase, même lorsque l'application est fermée. Sans clés VAPID configurées, seules les notifications dans l'application restent actives.
+
+\section{Espace administrateur et modération}
+L'administrateur dispose de trois écrans :
+\begin{itemize}
+  \item \textbf{Tableau de bord :} nombre de comptes par rôle, comptes suspendus ou non vérifiés, comptes avec 2FA, inscriptions récentes, offres, candidatures et score moyen.
+  \item \textbf{Utilisateurs :} recherche, filtres, suspension et suppression. Suspendre un recruteur ferme aussi ses offres ouvertes.
+  \item \textbf{Offres :} validation, refus avec motif, fermeture et suppression.
+\end{itemize}
+
+Chaque offre créée par un recruteur reste en attente, invisible pour les candidats, jusqu'à la décision d'un administrateur. Approuvée, elle devient publique et les candidats compatibles sont notifiés ; refusée, elle reste masquée et le recruteur reçoit le motif. Les offres importées ne passent pas par cette file. La suppression d'un compte ou d'une offre efface aussi les données qui en dépendent : candidatures, favoris, notifications et fichiers CV.
+
+\capture{admin-dashboard.png}{Tableau de bord de l'administrateur}
+\capture{admin-moderation.png}{File de modération des offres}
+
+\section{Interfaces de l'application}
+\capture[0.8]{accueil.png}{Page d'accueil}
+\capture[0.8]{connexion.png}{Connexion et double authentification}
+\capture[0.8]{liste-offres.png}{Liste des offres avec leur score}
+\capture[0.8]{recruteur-candidats.png}{Candidats d'une offre classés par score}
+\capture[0.8]{mes-candidatures.png}{Suivi des candidatures du candidat}
+
+% =========================== CHAPITRE 5 ==============================
+\chapter{Déploiement}
+
+\section{Hébergement}
+\begin{table}[H]
+\centering
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+\textbf{Partie} & \textbf{Hébergement} \\
+\midrule
+Base de données et CV & MongoDB Atlas, offre gratuite M0, fichiers CV en GridFS \\
+Backend Node.js & Railway \\
+Service IA Python & Railway \\
+Application web & Vercel \\
+Application Android & Fichier APK, compilé à partir du même code Flutter \\
+\bottomrule
+\end{tabularx}
+\caption{Hébergement des services}
+\end{table}
+
+L'application web est accessible à l'adresse \url{https://jobmatchai-mobile-mmqj.vercel.app}.
+
+\section{Configuration}
+Les secrets ne sont jamais écrits dans le code : ils sont définis comme variables d'environnement sur chaque service (connexion MongoDB, secret JWT, clé partagée avec le service d'IA, clés des API d'emails et des API d'offres, clés VAPID). L'APK Android est compilé avec l'adresse du backend :
+
+\begin{lstlisting}[language=bash,numbers=none,caption={Compilation de l'APK Android}]
+flutter build apk --release --dart-define=API_URL=https://<domaine-backend>/api
+\end{lstlisting}
+
+\section{Difficultés rencontrées}
+\begin{itemize}
+  \item \textbf{Envoi d'emails bloqué :} Railway bloque le protocole SMTP. Nous avons remplacé l'envoi SMTP par les API HTTPS de Brevo et de Resend.
+  \item \textbf{Logos d'entreprises sur le web :} les logos des offres importées étaient bloqués par la politique CORS des navigateurs ; leur affichage a été corrigé.
+  \item \textbf{Import du CV sur mobile :} sur les navigateurs mobiles, la sélection du fichier était annulée sans message ; le sélecteur de fichiers a été adapté.
+  \item \textbf{Mise en veille :} sur l'offre gratuite de Railway, les services se mettent en veille et mettent quelques secondes à se réveiller.
+\end{itemize}
+
+\section{Déroulement du projet}
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+\textbf{Période} & \textbf{Travail réalisé} \\
+\midrule
+Novembre 2026 & Création du projet, authentification (backend et Flutter) \\
+Début décembre 2026 & Service IA (lecture des CV, score), offres, candidatures, profils, import des offres, notifications, recommandations, espace recruteur, paramètres du compte \\
+Début décembre 2026 & Déploiement sur Railway et Vercel, envoi d'emails par API, vérification de l'email et double authentification \\
+Mi-décembre 2026 & Espace administrateur, modération des offres, conseils de carrière \\
+Fin décembre 2026 & Notifications Web Push \\
+\bottomrule
+\end{tabularx}
+\caption{Principales étapes, d'après l'historique Git}
+\end{table}
+
+% =========================== CONCLUSION ==============================
+\chapter*{Conclusion générale et perspectives}
+\addcontentsline{toc}{chapter}{Conclusion générale et perspectives}
+\markboth{Conclusion générale et perspectives}{}
+
+Ce projet nous a permis de réaliser une plateforme de recrutement complète, organisée en trois services et déployée en ligne. Son point central est un moteur de score explicable, que nous avons écrit entièrement : il combine les compétences, la similarité TF-IDF et la localisation, et sert à la fois au matching, aux recommandations et aux conseils de carrière. Autour de lui, nous avons construit des parcours pour les candidats, les recruteurs et les administrateurs, avec une attention particulière à la sécurité.
+
+Ce travail nous a aussi confrontés à des problèmes concrets de mise en production : restrictions de l'hébergeur, politiques des navigateurs, comportement des appareils mobiles. Les résoudre nous a appris autant que le développement lui-même.
+
+\medskip
+\noindent\textbf{Perspectives.} Plusieurs améliorations sont possibles :
+\begin{itemize}
+  \item ajouter des tests automatisés sur l'ensemble des services ;
+  \item compléter la similarité TF-IDF par une similarité sémantique (plongements de mots) ;
+  \item publier une version iOS ;
+  \item envoyer les notifications push sur Android ;
+  \item enrichir le dictionnaire de compétences.
+\end{itemize}
+
+% =========================== WEBOGRAPHIE =============================
+\chapter*{Webographie}
+\addcontentsline{toc}{chapter}{Webographie}
+\begin{itemize}
+  \item Flutter : \url{https://docs.flutter.dev}
+  \item Riverpod : \url{https://riverpod.dev}
+  \item Node.js : \url{https://nodejs.org}
+  \item Express : \url{https://expressjs.com}
+  \item Mongoose : \url{https://mongoosejs.com}
+  \item MongoDB Atlas : \url{https://www.mongodb.com/atlas}
+  \item FastAPI : \url{https://fastapi.tiangolo.com}
+  \item pdfplumber : \url{https://github.com/jsvine/pdfplumber}
+  \item Remotive API : \url{https://remotive.com/api-documentation}
+  \item Jooble API : \url{https://jooble.org/api/about}
+  \item RFC 6238, TOTP : \url{https://datatracker.ietf.org/doc/html/rfc6238}
+  \item RFC 7519, JSON Web Token : \url{https://datatracker.ietf.org/doc/html/rfc7519}
+  \item Web Push : \url{https://developer.mozilla.org/fr/docs/Web/API/Push_API}
+  \item Railway : \url{https://docs.railway.com}
+  \item Vercel : \url{https://vercel.com/docs}
+\end{itemize}
+
+\end{document}
